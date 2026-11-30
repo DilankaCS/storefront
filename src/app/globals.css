@@ -1,26 +1,349 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Tailwind's default colour palette is switched OFF on purpose: components may only use
+ * tenant tokens (bg-primary, text-muted, …), never `blue-600`. See docs/THEMING.md.
+ */
+@theme {
+  --color-*: initial;
 }
 
+/* Tailwind names → AdventureHub CSS variables (set per tenant by <TenantTheme>). */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--ah-color-bg);
+  --color-surface: var(--ah-color-surface);
+  --color-surface-muted: var(--ah-color-surface-muted);
+  --color-fg: var(--ah-color-text);
+  --color-muted: var(--ah-color-text-muted);
+  --color-heading: var(--ah-color-heading);
+  --color-line: var(--ah-color-border);
+  --color-line-strong: var(--ah-color-border-strong);
+  --color-primary: var(--ah-color-primary);
+  --color-primary-hover: var(--ah-color-primary-hover);
+  --color-on-primary: var(--ah-color-on-primary);
+  --color-primary-soft: var(--ah-color-primary-soft);
+  --color-focus: var(--ah-color-focus);
+  --color-success: var(--ah-color-success);
+  --color-warning: var(--ah-color-warning);
+  --color-danger: var(--ah-color-danger);
+  --color-price: var(--ah-color-price);
+  --color-scrim: var(--ah-color-scrim);
+  --color-badge: var(--ah-color-badge-bg);
+  --color-on-badge: var(--ah-color-badge-text);
+  --color-on-media: var(--ah-color-on-media);
+
+  --color-header: var(--ah-header-bg);
+  --color-header-fg: var(--ah-header-text);
+  --color-header-line: var(--ah-header-border);
+  --color-card: var(--ah-product-card-bg);
+  --color-card-line: var(--ah-product-card-border);
+  --color-card-title: var(--ah-product-card-title-color);
+  --color-chip: var(--ah-chip-bg);
+  --color-chip-fg: var(--ah-chip-text);
+  --color-chip-line: var(--ah-chip-border);
+
+  --font-sans: var(--ah-font-body);
+  --font-heading: var(--ah-font-heading);
+
+  --radius-control: var(--ah-radius-control);
+  --radius-button: var(--ah-radius-button);
+  --radius-card: var(--ah-radius-card);
+  --radius-badge: var(--ah-radius-badge);
+  --radius-image: var(--ah-radius-image);
+
+  --shadow-card: var(--ah-shadow-card);
+  --shadow-card-hover: var(--ah-shadow-card-hover);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  [data-ah-tenant] {
+    font-size: var(--ah-font-size-base);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--ah-font-heading);
+    font-weight: var(--ah-heading-weight);
+    text-transform: var(--ah-heading-transform);
+    letter-spacing: var(--ah-heading-tracking);
+    color: var(--ah-color-heading);
+    text-wrap: balance;
+  }
+
+  /* UX guardrail: focus is always visible. Tenants can change its colour, never remove it. */
+  :focus-visible {
+    outline: 3px solid var(--ah-color-focus);
+    outline-offset: 2px;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .ah-container {
+    width: 100%;
+    max-width: var(--ah-container-max);
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+  @media (min-width: 768px) {
+    .ah-container {
+      padding-inline: 1.5rem;
+    }
+  }
+
+  /* Buttons — styled entirely by --ah-button-* tokens. Min 44px tall (touch target guardrail). */
+  .ah-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0 1.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--ah-radius-button);
+    font-weight: var(--ah-button-weight);
+    text-transform: var(--ah-button-transform);
+    letter-spacing: var(--ah-button-tracking);
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+  .ah-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .ah-btn-primary {
+    background: var(--ah-button-primary-bg);
+    color: var(--ah-button-primary-text);
+    border-color: var(--ah-button-primary-border);
+  }
+  .ah-btn-primary:hover:not(:disabled) {
+    background: var(--ah-button-primary-bg-hover);
+    color: var(--ah-button-primary-text-hover);
+    border-color: var(--ah-button-primary-bg-hover);
+  }
+  .ah-btn-secondary {
+    background: var(--ah-button-secondary-bg);
+    color: var(--ah-button-secondary-text);
+    border-color: var(--ah-button-secondary-border);
+  }
+  .ah-btn-secondary:hover:not(:disabled) {
+    background: var(--ah-button-secondary-bg-hover);
+  }
+  .ah-btn-ghost {
+    background: transparent;
+    color: var(--ah-color-primary);
+    padding-inline: 0.5rem;
+  }
+  .ah-btn-ghost:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ah-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--ah-radius-control);
+    color: inherit;
+    cursor: pointer;
+  }
+  .ah-icon-btn:hover {
+    background: var(--ah-color-surface-muted);
+  }
+
+  .ah-input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 0.875rem;
+    border: 1px solid var(--ah-color-border-strong);
+    border-radius: var(--ah-radius-control);
+    background: var(--ah-color-surface);
+    color: var(--ah-color-text);
+  }
+  .ah-input::placeholder {
+    color: var(--ah-color-text-muted);
+  }
+
+  .ah-select {
+    min-height: 44px;
+    padding: 0 2.25rem 0 0.75rem;
+    border: 1px solid var(--ah-color-border-strong);
+    border-radius: var(--ah-radius-control);
+    background-color: var(--ah-color-surface);
+    color: var(--ah-color-text);
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+      calc(100% - 18px) 50%,
+      calc(100% - 13px) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    cursor: pointer;
+  }
+
+  /* Native <dialog> as a mobile bottom sheet / side drawer (focus trap + Esc for free). */
+  .ah-sheet,
+  .ah-drawer {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ah-color-surface);
+    color: var(--ah-color-text);
+    max-width: 100%;
+  }
+  .ah-sheet {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: var(--ah-radius-card) var(--ah-radius-card) 0 0;
+  }
+  .ah-drawer {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(22rem, 88vw);
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  .ah-sheet::backdrop,
+  .ah-drawer::backdrop {
+    background: var(--ah-color-scrim, rgba(17, 24, 39, 0.55));
+  }
+
+  /*
+   * Dropdown panel: a modal native <dialog> (top layer, so the scrolling booking card never clips it).
+   * <WhenField> sets top/bottom, right and max-height inline from the field's position.
+   * Look: --ah-popover-* tokens.
+   */
+  .ah-popover {
+    position: fixed;
+    inset: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0;
+    /* Each month needs 7 × 44px day targets; months sit 1.5rem apart; 1.25rem padding each side. */
+    width: calc(var(--ah-popover-months, 2) * 19.5rem + (var(--ah-popover-months, 2) - 1) * 1.5rem + 2.5rem);
+    max-width: calc(100vw - 2rem);
+    border: 1px solid var(--ah-popover-border);
+    border-radius: var(--ah-popover-radius);
+    background: var(--ah-popover-bg);
+    box-shadow: var(--ah-popover-shadow);
+    color: var(--ah-color-text);
+  }
+  .ah-popover::backdrop {
+    background: transparent;
+  }
+
+  /* Lightbox: full-screen native <dialog>. Look: --ah-gallery-lightbox-* tokens. */
+  .ah-lightbox {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ah-gallery-lightbox-bg);
+    color: var(--ah-gallery-lightbox-text);
+  }
+  .ah-lightbox::backdrop {
+    background: var(--ah-gallery-lightbox-bg);
+  }
+
+  /* Collapsible content (detail page "Read more" / "Show all"), toggled by <Expandable>. */
+  .ah-expandable[data-expanded="false"] [data-ah-clamp] {
+    max-height: 10lh; /* about 6 lines of body text, multi-paragraph safe */
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+  .ah-expandable[data-expanded="false"] [data-ah-collapsible] {
+    display: none;
+  }
+
+  .ah-skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -100px;
+    z-index: 100;
+    padding: 0.75rem 1rem;
+    background: var(--ah-color-surface);
+    color: var(--ah-color-text);
+    border-radius: var(--ah-radius-control);
+    box-shadow: var(--ah-shadow-card-hover);
+  }
+  .ah-skip-link:focus {
+    top: 1rem;
+  }
+}
+
+/*
+ * TEMPORARY demo tool: theme studio panel (src/components/layout/ThemeStudio.tsx).
+ * It sits inside the tenant wrapper but must not be restyled by the edits it makes,
+ * so it resets the tokens it uses to fixed neutral values.
+ */
+.ah-studio {
+  --ah-color-bg: #f6f7f9;
+  --ah-color-surface: #ffffff;
+  --ah-color-surface-muted: #eef1f4;
+  --ah-color-text: #1b2230;
+  --ah-color-text-muted: #566070;
+  --ah-color-heading: #111827;
+  --ah-color-border: #e2e6eb;
+  --ah-color-border-strong: #c5ccd5;
+  --ah-color-primary: #1f5fd1;
+  --ah-color-on-primary: #ffffff;
+  --ah-color-focus: #1f5fd1;
+  --ah-color-success: #1c7c4a;
+  --ah-color-danger: #b42318;
+  --ah-radius-control: 6px;
+  --ah-font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ah-font-heading: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ah-heading-weight: 650;
+  --ah-heading-transform: none;
+  --ah-heading-tracking: 0;
+  --ah-shadow-card-hover: 0 8px 24px rgba(16, 24, 40, 0.16);
+  font-family: var(--ah-font-body);
+  font-size: 14px;
+  color: var(--ah-color-text);
+}
+
+
+/*
+ * Product detail, below 1024px: the booking bar is fixed to the bottom. Reserve room for it so it never
+ * covers the footer, and lift the floating demo tools above it.
+ */
+@media (max-width: 1023.98px) {
+  [data-ah-tenant]:has([data-ah="booking-bar"]) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  [data-ah-tenant]:has([data-ah="booking-bar"]) [data-ah-demo-float] {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
 }
