@@ -2,13 +2,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckIcon, ChevronLeftIcon, ClockIcon, MapPinIcon, StarIcon, XIcon } from "@/components/icons";
 import { ProductCard } from "@/components/listing/ProductCard";
-import { productTypes } from "@/data/product-types";
+import { productTypes, type ProductTypeDefinition } from "@/data/product-types";
 import type { CancellationPolicy, Category, ContentBlockKey, KeyFactKey, Product, ProductDetail } from "@/data/types";
 import type { DictKey } from "@/i18n/en";
 import type { T } from "@/i18n/translate";
 import { formatDuration, formatNumber, formatPrice, priceBasisKey, priceBasisShortKey } from "@/lib/format";
 import { openInMapsUrl } from "@/lib/maps";
 import type { ResolvedTenant } from "@/tenants/types";
+import type { ResolvedBooking } from "@/components/booking/AvailabilityProvider";
 import { BookingArea } from "./BookingArea";
 import type { BookingPrefill } from "./BookingArea";
 import { Expandable } from "./Expandable";
@@ -37,6 +38,21 @@ type RenderedBlock = { key: ContentBlockKey; id: string; nav?: DictKey; node: Re
 
 const DESCRIPTION_CLAMP_CHARS = 420;
 const ITINERARY_VISIBLE = 4;
+
+/**
+ * Participant groups, limits and questions for the booking widget. Products that don't define groups get
+ * one group named by their product type ("Participants", "Travellers") with the type's limits.
+ */
+function resolveBooking(product: ProductDetail, typeDef: ProductTypeDefinition, t: T): ResolvedBooking {
+  const fallback = typeDef.availability?.participants ?? { min: 1, max: 10, label: "availability.participants" as const };
+  const setup = product.booking;
+  return {
+    bands: setup?.bands?.length ? setup.bands : [{ id: "participant", label: t(fallback.label), min: fallback.min }],
+    minTotal: setup?.minTotal ?? fallback.min,
+    maxTotal: setup?.maxTotal ?? fallback.max,
+    questions: setup?.questions ?? [],
+  };
+}
 
 export function cancellationSummary(policy: CancellationPolicy, t: T): string {
   return policy.kind === "free" && policy.hoursBefore
@@ -472,13 +488,13 @@ export function ProductDetailView({
             product: { tenant: tenant.slug, slug: product.slug, price: { amount: product.price.amount, currency: product.price.currency, basis: product.price.basis } },
             availability: typeDef.availability,
             availabilityConfig: tenant.availability,
+            ctaLabel: t(tenant.features.basket ? "detail.cta.addToBasket" : "detail.cta.bookNow"),
+            booking: resolveBooking(product, typeDef, t),
             price: {
               isFrom: product.price.isFromPrice,
               amount: formatPrice(product.price.amount, tenant.locale.locale, product.price.currency),
               basis: t(priceBasisKey[product.price.basis]),
             },
-            cancellation: { free: product.cancellation.kind === "free", summary: cancellationSummary(product.cancellation, t) },
-            limited: product.availability === "limited",
             bookable: product.bookable,
             relatedId: rendered.some((b) => b.key === "related") ? "related" : undefined,
             prefill,

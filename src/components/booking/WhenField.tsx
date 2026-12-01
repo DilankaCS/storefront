@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type CSSProperties } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { CalendarIcon, ChevronDownIcon, XIcon } from "@/components/icons";
 import { useT, useTenantLocale } from "@/i18n/client";
 import { daysBetween, formatDateRange, formatDay, type ISODate } from "@/lib/dates";
@@ -22,11 +22,14 @@ export const WhenField = forwardRef<WhenFieldHandle, { mode: PanelMode; months: 
   const { locale } = useTenantLocale();
   const ctx = useAvailability();
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<CSSProperties>({});
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const labelId = useId();
   const valueId = useId();
+  // Nothing picked yet: the field is the first step, so it gets the prompt border.
+  const neutral = ctx.when.kind === "chip" && !!ctx.when.auto && !ctx.activeDay && !ctx.selected;
+  const showFillingUp = neutral && ctx.fillingUp;
+  const noteId = useId();
 
   const close = () => dialogRef.current?.close();
 
@@ -37,16 +40,19 @@ export const WhenField = forwardRef<WhenFieldHandle, { mode: PanelMode; months: 
     if (mode === "popover") {
       // Modal dialog in the top layer (never clipped by the scrolling booking card), placed like a dropdown:
       // under the field, right edges aligned; above it when there's clearly more room up there.
+      // Placed directly on the element BEFORE showModal(): if it opened unplaced for even one render, the
+      // browser would focus (and scroll to) it in the wrong spot, and that scroll would close it again.
       const r = button.getBoundingClientRect();
       const gap = 8;
       const below = window.innerHeight - r.bottom - gap * 2;
       const above = r.top - gap * 2;
-      const right = window.innerWidth - r.right;
-      setPlace(
-        below < 460 && above > below
-          ? { right, bottom: window.innerHeight - r.top + gap, maxHeight: above }
-          : { right, top: r.bottom + gap, maxHeight: below },
-      );
+      const up = below < 460 && above > below;
+      Object.assign(dialog.style, {
+        right: `${window.innerWidth - r.right}px`,
+        top: up ? "" : `${r.bottom + gap}px`,
+        bottom: up ? `${window.innerHeight - r.top + gap}px` : "",
+        maxHeight: `${up ? above : below}px`,
+      });
     }
     dialog.showModal();
     setOpen(true);
@@ -78,15 +84,27 @@ export const WhenField = forwardRef<WhenFieldHandle, { mode: PanelMode; months: 
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-labelledby={`${labelId} ${valueId}`}
+        aria-describedby={showFillingUp ? noteId : undefined}
         onClick={() => (open ? close() : openPanel())}
-        className="flex min-h-12 w-full items-center gap-2.5 border px-3.5 text-left"
-        style={{ background: "var(--ah-booking-field-bg)", color: "var(--ah-booking-field-text)", borderColor: "var(--ah-booking-field-border)", borderRadius: "var(--ah-booking-field-radius)" }}
+        className="relative flex min-h-12 w-full items-center gap-2.5 border px-3.5 text-left"
+        style={{ background: "var(--ah-booking-field-bg)", color: "var(--ah-booking-field-text)", borderColor: neutral ? "var(--ah-booking-field-prompt-border)" : "var(--ah-booking-field-border)", borderWidth: neutral ? 2 : 1, borderRadius: "var(--ah-booking-field-radius)" }}
       >
-        <CalendarIcon className="shrink-0 text-muted" />
-        <span id={valueId} data-ah-part="value" className="min-w-0 flex-1 truncate font-medium">
+        <CalendarIcon className={`shrink-0 ${neutral ? "text-primary" : "text-muted"}`} />
+        <span id={valueId} data-ah-part="value" className={`min-w-0 flex-1 truncate ${ctx.when.kind === "chip" && ctx.when.auto && !ctx.activeDay && !ctx.selected ? "text-muted" : "font-medium"}`}>
           {whenLabel(ctx.when, ctx, t, locale)}
         </span>
         <ChevronDownIcon className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        {/* Notched label on the top border: only when the data says the coming days are really filling up. */}
+        {showFillingUp && (
+          <span
+            id={noteId}
+            data-ah-part="filling-up"
+            className="absolute right-3 top-0 -translate-y-1/2 whitespace-nowrap px-1.5 text-xs font-semibold leading-none text-warning"
+            style={{ background: "var(--ah-booking-field-bg)" }}
+          >
+            {t(ctx.def.mode === "departures" ? "availability.fillingUp.departures" : "availability.fillingUp")}
+          </span>
+        )}
       </button>
 
       <dialog
@@ -95,7 +113,7 @@ export const WhenField = forwardRef<WhenFieldHandle, { mode: PanelMode; months: 
         data-ah-variant={mode}
         aria-label={t("availability.panel.title")}
         className={mode === "sheet" ? "ah-sheet" : "ah-popover"}
-        style={{ ["--ah-popover-months" as string]: months, ...(mode === "popover" ? place : {}) }}
+        style={{ ["--ah-popover-months" as string]: months }}
         onClose={() => {
           setOpen(false);
           buttonRef.current?.focus();
@@ -112,6 +130,10 @@ export const WhenField = forwardRef<WhenFieldHandle, { mode: PanelMode; months: 
 });
 
 function whenLabel(when: When, ctx: ReturnType<typeof useAvailability>, t: ReturnType<typeof useT>, locale: string): string {
+  // A day tapped in the strip is the choice, so the field names it.
+  if (when.kind === "chip" && ctx.activeDay) return formatDay(ctx.activeDay, locale);
+  if (when.kind === "chip" && ctx.selected?.end) return formatDateRange(ctx.selected.date, ctx.selected.end, locale);
+  if (when.kind === "chip" && when.auto) return t("availability.pickDate");
   if (when.kind === "chip") return t((ctx.def.chips.find((c) => c.id === when.id) ?? ctx.def.chips[0]).label);
   const dep = ctx.def.mode === "departures" ? ctx.optionsOn(when.date).find((o) => o.end) : undefined;
   return dep?.end ? formatDateRange(when.date, dep.end, locale) : formatDay(when.date, locale);
@@ -175,7 +197,7 @@ function PanelBody({ mode, months, today, maxDate, onDone }: { mode: PanelMode; 
       <div className={`flex flex-col gap-4 p-4 ${mode === "sheet" ? "min-h-0 flex-1 overflow-y-auto" : "md:p-5"}`}>
         <div role="group" aria-label={t("availability.quickChoices")} data-ah-part="chips" className="flex flex-wrap gap-2">
           {def.chips.map((chip) => {
-            const pressed = draft.kind === "chip" && draft.id === chip.id;
+            const pressed = draft.kind === "chip" && draft.id === chip.id && !draft.auto;
             return (
               <button
                 key={chip.id}
@@ -227,7 +249,7 @@ function PanelBody({ mode, months, today, maxDate, onDone }: { mode: PanelMode; 
 
       {mode === "sheet" && (
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-          <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setDraft({ kind: "chip", id: def.defaultChip })}>
+          <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setDraft({ kind: "chip", id: def.defaultChip, auto: true })}>
             {t("availability.clear")}
           </button>
           <button

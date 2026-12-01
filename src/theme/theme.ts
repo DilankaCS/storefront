@@ -151,6 +151,24 @@ export type ComponentTokens = {
     activeText: string;
     activeBorder: string;
   };
+  /** Results map on the listing (mini map in the filter column, and the map view). Placeholder until a real map is plugged in. */
+  resultsMap: {
+    bg: string;
+    /** Faint grid lines so the placeholder reads as a map. */
+    gridLine: string;
+    border: string;
+    radius: string;
+    /** Height of the map view. */
+    height: string;
+    /** Shape of the mini map in the filter column. */
+    miniRatio: string;
+    pinBg: string;
+    pinText: string;
+    pinBorder: string;
+    pinActiveBg: string;
+    pinActiveText: string;
+    pinRadius: string;
+  };
   mapPlaceholder: {
     bg: string;
     border: string;
@@ -172,6 +190,8 @@ export type ComponentTokens = {
     text: string;
     border: string;
     radius: string;
+    /** Border of the date field while nothing is picked yet (the first step). */
+    promptBorder: string;
   };
   /** Dropdown panels (the desktop "When" panel). */
   popover: {
@@ -215,6 +235,15 @@ export type ComponentTokens = {
     selectedBorder: string;
     /** Fade behind the scroll arrows; match the surface the strip sits on. */
     fade: string;
+  };
+  /** Participant steppers (− / + per group). */
+  stepper: {
+    bg: string;
+    text: string;
+    border: string;
+    activeBg: string;
+    activeText: string;
+    divider: string;
   };
   /** Time-slot buttons. */
   slot: {
@@ -368,6 +397,20 @@ export const defaultComponentTokens: ComponentTokens = {
     activeText: "var(--ah-color-heading)",
     activeBorder: "var(--ah-color-primary)",
   },
+  resultsMap: {
+    bg: "var(--ah-color-surface-muted)",
+    gridLine: "color-mix(in srgb, var(--ah-color-text) 7%, transparent)",
+    border: "var(--ah-color-border)",
+    radius: "var(--ah-radius-card)",
+    height: "min(72vh, 46rem)",
+    miniRatio: "4 / 3",
+    pinBg: "var(--ah-color-surface)",
+    pinText: "var(--ah-color-text)",
+    pinBorder: "var(--ah-color-border-strong)",
+    pinActiveBg: "var(--ah-color-primary)",
+    pinActiveText: "var(--ah-color-on-primary)",
+    pinRadius: "var(--ah-radius-badge)",
+  },
   mapPlaceholder: {
     bg: "var(--ah-color-surface-muted)",
     border: "var(--ah-color-border)",
@@ -386,6 +429,7 @@ export const defaultComponentTokens: ComponentTokens = {
     text: "var(--ah-color-text)",
     border: "var(--ah-color-border-strong)",
     radius: "var(--ah-radius-control)",
+    promptBorder: "var(--ah-color-primary)",
   },
   popover: {
     bg: "var(--ah-color-surface)",
@@ -423,6 +467,14 @@ export const defaultComponentTokens: ComponentTokens = {
     selectedText: "var(--ah-color-on-primary)",
     selectedBorder: "var(--ah-color-primary)",
     fade: "var(--ah-color-surface)",
+  },
+  stepper: {
+    bg: "var(--ah-color-surface)",
+    text: "var(--ah-color-text-muted)",
+    border: "var(--ah-color-border-strong)",
+    activeBg: "var(--ah-color-primary)",
+    activeText: "var(--ah-color-on-primary)",
+    divider: "var(--ah-color-border)",
   },
   slot: {
     bg: "var(--ah-color-surface)",

@@ -1,65 +1,91 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ChevronDownIcon, MinusIcon, PlusIcon, UsersIcon } from "@/components/icons";
-import { useT } from "@/i18n/client";
+import { useId } from "react";
+import { MinusIcon, PlusIcon } from "@/components/icons";
+import { useT, useTenantLocale } from "@/i18n/client";
+import { formatPrice } from "@/lib/format";
 import { useAvailability } from "./AvailabilityProvider";
 
 /**
- * Participants (or travellers, per product type): a disclosure with a − / + stepper.
- * One count for now; age bands come with the options step (docs/KNOWN_GAPS.md).
- * Look: --ah-booking-field-* tokens.
+ * Who's going: one − / + stepper per participant group, always visible (no dropdown to open).
+ * The groups come from the product (Adults / Children / Infants, Climbers, Travellers…), with their age
+ * range and price per person, so different products show different rows without code changes.
+ * Look: --ah-stepper-* tokens.
  */
 export function ParticipantsField() {
   const t = useT();
-  const { def, participants, setParticipants } = useAvailability();
-  const { min, max, label, count } = def.participants;
-  const [open, setOpen] = useState(false);
-  const labelId = useId();
-  const valueId = useId();
-  const panelId = useId();
+  const { locale } = useTenantLocale();
+  const ctx = useAvailability();
+  const { booking, counts, def, product, totalPeople } = ctx;
+  const titleId = useId();
+  const perPerson = product.price.basis === "person";
+  const plain = booking.bands.length === 1 && booking.bands[0].ageMin === undefined && booking.bands[0].price === undefined;
+  const atMax = totalPeople >= booking.maxTotal;
 
   return (
-    <div data-ah="participants-field" className="flex flex-col gap-1.5">
-      <span id={labelId} className="text-sm font-semibold text-heading">
-        {t(label)}
+    <div role="group" aria-labelledby={titleId} data-ah="participants-field" className="flex flex-col gap-2">
+      {/* One plain group: its stepper row carries the label, so the heading isn't repeated. */}
+      <span id={titleId} className={plain ? "sr-only" : "text-sm font-semibold text-heading"}>
+        {t(def.participants.label)}
       </span>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-labelledby={`${labelId} ${valueId}`}
-        onClick={() => setOpen((o) => !o)}
-        className="flex min-h-12 w-full items-center gap-2.5 border px-3.5 text-left"
-        style={{ background: "var(--ah-booking-field-bg)", color: "var(--ah-booking-field-text)", borderColor: "var(--ah-booking-field-border)", borderRadius: "var(--ah-booking-field-radius)" }}
-      >
-        <UsersIcon className="shrink-0 text-muted" />
-        <span id={valueId} data-ah-part="value" className="min-w-0 flex-1 truncate font-medium">
-          {t.plural(count, participants)}
-        </span>
-        <ChevronDownIcon className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      <div id={panelId} hidden={!open} role="group" aria-labelledby={labelId} className="flex flex-col gap-2 pt-1">
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-medium">{t(label)}</span>
-          <div className="flex items-center gap-2">
-            <button type="button" className="ah-icon-btn border border-line-strong disabled:cursor-not-allowed disabled:opacity-40" aria-label={t("availability.decrease")} disabled={participants <= min} onClick={() => setParticipants(participants - 1)}>
-              <MinusIcon />
-            </button>
-            <output aria-live="polite" className="w-8 text-center text-lg font-semibold tabular-nums">
-              {participants}
-            </output>
-            <button type="button" className="ah-icon-btn border border-line-strong disabled:cursor-not-allowed disabled:opacity-40" aria-label={t("availability.increase")} disabled={participants >= max} onClick={() => setParticipants(participants + 1)}>
-              <PlusIcon />
-            </button>
-          </div>
-        </div>
-        {participants >= max && <p className="text-sm text-muted">{t("availability.maxReached", { max })}</p>}
-        <button type="button" className="ah-btn ah-btn-ghost self-end" onClick={() => setOpen(false)}>
-          {t("availability.done")}
-        </button>
-      </div>
+      <ul className="flex flex-col divide-y" style={{ borderColor: "var(--ah-stepper-divider)" }}>
+        {booking.bands.map((band) => {
+          const n = counts[band.id] ?? 0;
+          const labelId = `${titleId}-${band.id}`;
+          const age = band.ageMin !== undefined && band.ageMax !== undefined ? t("availability.ageRange", { min: band.ageMin, max: band.ageMax }) : null;
+          const price = perPerson && band.price !== undefined ? (band.price === 0 ? t("availability.free") : formatPrice(band.price, locale, product.price.currency)) : null;
+          return (
+            <li key={band.id} data-ah-part="band" className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0" style={{ borderColor: "var(--ah-stepper-divider)" }}>
+              <div id={labelId} className="min-w-0 leading-snug">
+                <span className={plain ? "block text-sm font-semibold text-heading" : "block font-medium"}>{band.label}</span>
+                {(age || price) && (
+                  <span className="block text-sm text-muted">
+                    {[age, price].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </div>
+              <div className="-mr-1.5 flex shrink-0 items-center">
+                <StepButton label={`${t("availability.decrease")}: ${band.label}`} disabled={!ctx.canRemove(band.id)} onClick={() => ctx.setCount(band.id, n - 1)}>
+                  <MinusIcon size={14} strokeWidth={2.25} />
+                </StepButton>
+                <output aria-labelledby={labelId} aria-live="polite" className="w-6 text-center text-base font-semibold tabular-nums">
+                  {n}
+                </output>
+                <StepButton label={`${t("availability.increase")}: ${band.label}`} disabled={!ctx.canAdd(band.id)} onClick={() => ctx.setCount(band.id, n + 1)}>
+                  <PlusIcon size={14} strokeWidth={2.25} />
+                </StepButton>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {(booking.minTotal > 1 || atMax) && (
+        <p className="text-sm text-muted">
+          {atMax ? t("availability.maxReached", { max: booking.maxTotal }) : t("availability.minTotal", { min: booking.minTotal })}
+        </p>
+      )}
     </div>
+  );
+}
+
+/**
+ * A compact 32px circle inside a 44px tap area (UX_GUIDELINES: targets stay ≥ 44px on touch).
+ * Disabled stays visible (outlined, faded) so the limit is clear.
+ */
+function StepButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className="group inline-flex size-11 items-center justify-center rounded-full disabled:cursor-not-allowed">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-8 items-center justify-center rounded-full border transition-opacity group-disabled:opacity-40 group-hover:group-enabled:opacity-90"
+        style={{
+          background: disabled ? "var(--ah-stepper-bg)" : "var(--ah-stepper-active-bg)",
+          color: disabled ? "var(--ah-stepper-text)" : "var(--ah-stepper-active-text)",
+          borderColor: disabled ? "var(--ah-stepper-border)" : "var(--ah-stepper-active-bg)",
+        }}
+      >
+        {children}
+      </span>
+    </button>
   );
 }

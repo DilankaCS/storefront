@@ -39,14 +39,14 @@ export function ListingSkeleton({
       <style href="ah-listing-layout" precedence="default">
         {listingLayoutCss}
       </style>
-      <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
+      <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-x-10">
+        <div className="mb-4 ml-auto h-11 w-64 animate-pulse rounded-control bg-surface-muted lg:col-span-2" />
         <div data-ah-part="listing-filters" className="hidden flex-col gap-3 lg:flex">
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="h-6 animate-pulse rounded-control bg-surface-muted" />
           ))}
         </div>
         <div>
-          <div className="mb-6 h-11 w-64 animate-pulse rounded-control bg-surface-muted" />
           <div data-ah-part="listing-grid" className="grid gap-6 sm:grid-cols-2">
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="overflow-hidden rounded-card border border-card-line bg-card">

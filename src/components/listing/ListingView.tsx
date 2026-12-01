@@ -1,7 +1,11 @@
 import { productService } from "@/data/services";
 import type { DictKey } from "@/i18n/en";
 import { createT } from "@/i18n/translate";
+import { formatPrice, priceBasisKey, priceBasisShortKey } from "@/lib/format";
 import { DURATION_BUCKETS, parseListingQuery, listingHref } from "@/lib/listing-query";
+import Link from "next/link";
+import { GlobeIcon } from "@/components/icons";
+import type { Product } from "@/data/types";
 import type { ResolvedTenant } from "@/tenants/types";
 import { ActiveFilters, type ActiveChip } from "./ActiveFilters";
 import { EmptyState } from "./EmptyState";
@@ -12,15 +16,19 @@ import { LoadMore } from "./LoadMore";
 import { ProductCard } from "./ProductCard";
 import { listingLayoutCss } from "./listing-layout";
 import { QuickPicks } from "./QuickPicks";
+import { ResultsMap, type MapPin } from "./ResultsMap";
 import { ResultsRegion } from "./ResultsRegion";
 import { ResultsToolbar } from "./ResultsToolbar";
 import { SearchBar } from "./SearchBar";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
+/** The map view shows every result at once (no infinite scroll). A real API should return light pin data instead. */
+const MAP_LIMIT = 500;
+
 /**
  * Activity listing / search results. Reads the URL, asks the ProductService,
- * and lays out: intro + search → [filters | toolbar, chips, results, pagination].
+ * and lays out: intro + search → [filters (+ mini map) | toolbar, chips, results grid or map, load more].
  */
 export async function ListingView({
   tenant,
@@ -32,7 +40,11 @@ export async function ListingView({
   const t = createT(tenant.dictionary, tenant.locale.locale);
   const { catalog } = tenant;
   const defaultSort = catalog.sortOptions[0] ?? "recommended";
-  const query = parseListingQuery(await searchParams, catalog.sortOptions, catalog.categories);
+  const parsed = parseListingQuery(await searchParams, catalog.sortOptions, catalog.categories);
+  const mapOn = tenant.features.map;
+  // view=map is ignored (grid) when the tenant has the map feature off
+  const query = mapOn ? parsed : { ...parsed, view: "grid" as const };
+  const isMap = query.view === "map";
 
   const [result, categories] = await Promise.all([
     productService.search({
@@ -44,7 +56,7 @@ export async function ListingView({
       sort: query.sort,
       // Infinite scroll: URL page = batches loaded, so fetch everything up to it in one go
       page: 1,
-      pageSize: catalog.pageSize * query.page,
+      pageSize: isMap ? MAP_LIMIT : catalog.pageSize * query.page,
     }),
     productService.getCategories(tenant.slug),
   ]);
@@ -83,6 +95,21 @@ export async function ListingView({
   const loadedPages = Math.max(1, Math.ceil(result.items.length / catalog.pageSize));
   const basePath = `/${tenant.slug}/products`;
   const nextHref = listingHref(basePath, { ...query, page: loadedPages + 1 }, defaultSort);
+  const mapHref = listingHref(basePath, { ...query, page: 1, view: "map" }, defaultSort);
+  const toPin = (p: Product): MapPin => ({
+    id: p.id,
+    lat: p.location.lat,
+    lng: p.location.lng,
+    title: p.title,
+    location: p.location.name,
+    price: formatPrice(p.price.amount, tenant.locale.locale, p.price.currency),
+    isFrom: p.price.isFromPrice,
+    basisShort: t(priceBasisShortKey[p.price.basis]),
+    basisFull: t(priceBasisKey[p.price.basis]),
+    href: `/${tenant.slug}/products/${p.slug}`,
+    image: p.image,
+  });
+  const pins = mapOn ? result.items.map(toPin) : [];
   const primaryCategory = (ids: string[]) => {
     const id = shownCategories.find((c) => ids.includes(c));
     return id ? categoryLabels.get(id) : undefined;
@@ -102,21 +129,44 @@ export async function ListingView({
       <style href="ah-listing-layout" precedence="default">
         {listingLayoutCss}
       </style>
-      <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
+      <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-x-10">
+        {/* Toolbar spans both columns, so the filter column (and its mini map) starts level with the results */}
+        <div className="mb-4 lg:col-span-2">
+          <ResultsToolbar total={result.total} groups={groups} sortOptions={catalog.sortOptions} map={mapOn} />
+        </div>
         <aside data-ah-part="listing-filters" className="hidden lg:block" aria-label={t("filters.title")}>
           <div className="sticky top-24">
+            {/* Mini map: opens the map view. Not shown while the map view is open. */}
+            {mapOn && !isMap && pins.length > 0 && (
+              <Link
+                href={mapHref}
+                scroll={false}
+                data-ah-part="mini-map"
+                className="group relative mb-6 block overflow-hidden"
+                style={{ borderRadius: "var(--ah-results-map-radius)" }}
+              >
+                <ResultsMap pins={pins} variant="mini" />
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className="ah-btn ah-btn-secondary min-h-10 px-4 text-sm shadow-card group-hover:shadow-card-hover">
+                    <GlobeIcon size={18} />
+                    {t("map.showOnMap")}
+                  </span>
+                </span>
+              </Link>
+            )}
             <h2 className="sr-only">{t("filters.title")}</h2>
             <FilterPanel groups={groups} idPrefix="side" />
           </div>
         </aside>
 
         <section aria-label={t("listing.resultsHeading")} className="flex min-w-0 flex-col gap-4">
-          <ResultsToolbar total={result.total} groups={groups} sortOptions={catalog.sortOptions} />
           <ActiveFilters chips={chips} />
 
           <ResultsRegion>
             {result.items.length === 0 ? (
               <EmptyState chips={chips} />
+            ) : isMap ? (
+              <ResultsMap pins={pins} variant="full" />
             ) : (
               <ul id="ah-results-grid" data-ah-part="listing-grid" className="grid gap-6 sm:grid-cols-2">
                 {result.items.map((product, i) => (
@@ -132,7 +182,7 @@ export async function ListingView({
                 ))}
               </ul>
             )}
-            {result.items.length > 0 && (
+            {result.items.length > 0 && !isMap && (
               <LoadMore loaded={result.items.length} total={result.total} page={loadedPages} nextHref={nextHref} gridId="ah-results-grid" />
             )}
           </ResultsRegion>

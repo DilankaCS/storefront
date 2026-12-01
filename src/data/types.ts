@@ -103,6 +103,41 @@ export type ProductDetail = Product & {
   operator?: { name: string; phone?: string; email?: string };
   /** False when nothing can be booked right now (sold out / off season). */
   bookable: boolean;
+  /** Who's going and what else the supplier needs. Missing = one "Participants" count, no questions. */
+  booking?: BookingSetup;
+};
+
+/**
+ * A participant group with its own count, e.g. Adults (15–99), Children (4–14), Infants (0–3).
+ * Products differ: one "Participants" group, age bands, or "Travellers". Labels are supplier content.
+ */
+export type ParticipantBand = {
+  id: string;
+  label: string;
+  ageMin?: number;
+  ageMax?: number;
+  /** Price per person in this group, for per-person products. Missing = the slot's own price. 0 = free. */
+  price?: number;
+  min?: number;
+  max?: number;
+  /** Takes a place (counts against "spots left"). Default true; infants on a lap often don't. */
+  takesSpot?: boolean;
+};
+
+/** Something the supplier needs to know, e.g. pick-up point. Shown once a time or departure is chosen. */
+export type BookingQuestion = {
+  id: string;
+  label: string;
+  required: boolean;
+  options: { id: string; label: string }[];
+};
+
+export type BookingSetup = {
+  bands?: ParticipantBand[];
+  /** Limits on the whole group ("Min travellers: 1"). */
+  minTotal?: number;
+  maxTotal?: number;
+  questions?: BookingQuestion[];
 };
 
 export interface ProductDetailService {
@@ -122,6 +157,8 @@ export type AvailabilityOption = {
   date: string;
   /** Start time "HH:mm" (slots). */
   start?: string;
+  /** Rate name instead of a start time, e.g. "Evening entry with dinner" (products sold by option, not by time). */
+  label?: string;
   /** Last day of the trip (departures). */
   end?: string;
   nights?: number;

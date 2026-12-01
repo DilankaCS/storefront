@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
-import { AvailabilityProvider, type AvailabilityProduct } from "@/components/booking/AvailabilityProvider";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { AvailabilityProvider, useAvailability, type AvailabilityProduct, type ResolvedBooking } from "@/components/booking/AvailabilityProvider";
 import { AvailabilityResults } from "@/components/booking/AvailabilityResults";
 import { BookingFooter } from "@/components/booking/BookingFooter";
+import { BookingQuestions } from "@/components/booking/BookingQuestions";
 import { ParticipantsField } from "@/components/booking/ParticipantsField";
 import { WhenField, type PanelMode, type WhenFieldHandle } from "@/components/booking/WhenField";
-import { CheckIcon, XIcon } from "@/components/icons";
+import { XIcon } from "@/components/icons";
 import type { AvailabilityDefinition } from "@/data/product-types";
 import { useT } from "@/i18n/client";
 import type { AvailabilityConfig, BookingPlacement } from "@/tenants/types";
@@ -18,12 +19,14 @@ export type BookingSummary = {
   product: AvailabilityProduct;
   /** Pre-formatted price parts (formatted on the server with the tenant locale). */
   price: { isFrom: boolean; amount: string; basis: string };
-  cancellation: { free: boolean; summary: string };
-  limited: boolean;
   bookable: boolean;
   /** Availability step for this product type; missing = not bookable online yet. */
   availability?: AvailabilityDefinition;
   availabilityConfig: AvailabilityConfig;
+  /** Label of the final CTA once a time is picked: "Add to basket" (basket on) or "Book now". */
+  ctaLabel: string;
+  /** Participant groups, limits and questions for this product (defaults applied). */
+  booking: ResolvedBooking;
   /** Anchor of the related products block (for "See similar" when sold out), if it renders. */
   relatedId?: string;
   prefill: BookingPrefill;
@@ -46,7 +49,7 @@ export function BookingArea({ summary, placement }: { summary: BookingSummary; p
   );
   if (!summary.bookable || !summary.availability) return content;
   return (
-    <AvailabilityProvider def={summary.availability} config={summary.availabilityConfig} product={summary.product} prefill={summary.prefill}>
+    <AvailabilityProvider def={summary.availability} config={summary.availabilityConfig} product={summary.product} booking={summary.booking} prefill={summary.prefill}>
       {content}
     </AvailabilityProvider>
   );
@@ -59,15 +62,6 @@ function Price({ price }: { price: BookingSummary["price"] }) {
       {price.isFrom && <span className="block text-sm text-muted">{t("detail.priceFrom")}</span>}
       <span className={`font-bold text-price text-xl`}>{price.amount}</span>{" "}
       <span className="text-sm text-muted">{price.basis}</span>
-    </p>
-  );
-}
-
-function Cancellation({ cancellation }: { cancellation: BookingSummary["cancellation"] }) {
-  return (
-    <p data-ah-part="cancellation" className={`flex items-start gap-1.5 text-sm font-medium ${cancellation.free ? "text-success" : "text-fg"}`}>
-      {cancellation.free && <CheckIcon size={18} className="mt-px shrink-0" />}
-      {cancellation.summary}
     </p>
   );
 }
@@ -93,25 +87,34 @@ function NotOnline() {
 }
 
 /** Fields + scrolling results + pinned footer. */
-function Widget({ mode, months, scrollClass, footerClass }: { mode: PanelMode; months: number; scrollClass: string; footerClass?: string }) {
+function Widget({ mode, months, scrollClass, footerClass, ctaLabel }: { mode: PanelMode; months: number; scrollClass: string; footerClass?: string; ctaLabel: string }) {
   const results = useRef<HTMLDivElement>(null);
+  const questions = useRef<HTMLDivElement>(null);
+  const { when: whenValue } = useAvailability();
+  const pickDateFirst = whenValue.kind === "chip" && !!whenValue.auto;
   const when = useRef<WhenFieldHandle>(null);
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-4">
+      {/* Order: date picker → date strip → times (or rates) → who's going → questions → total + Continue. */}
+      <div className="shrink-0">
         <WhenField ref={when} mode={mode} months={months} />
-        <ParticipantsField />
       </div>
       <div className={scrollClass}>
         <AvailabilityResults ref={results} onMoreDates={() => when.current?.open()} />
       </div>
+      <ParticipantsField />
+      <BookingQuestions ref={questions} />
       {footerClass !== undefined && (
         <div className={footerClass}>
           <BookingFooter
+            ctaLabel={ctaLabel}
             onNeedsSelection={() => {
+              // No date yet: open the date panel. Otherwise point at the times.
+              if (pickDateFirst) return when.current?.open();
               results.current?.scrollIntoView({ block: "nearest" });
               results.current?.focus({ preventScroll: true });
             }}
+            onNeedsAnswers={(id) => focusQuestion(questions.current, id)}
           />
         </div>
       )}
@@ -127,36 +130,62 @@ function BookingBody({ summary, children }: { summary: BookingSummary; children:
 
 function BookingCard({ summary, placement }: { summary: BookingSummary; placement: BookingPlacement }) {
   const t = useT();
+  const headingId = useId();
   const sticky = placement === "sticky-sidebar";
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Keep the total + CTA on screen wherever the card sits: its height is capped to the space between its
+  // current top edge and the bottom of the window (at the top of the page it sits lower than when stuck).
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!sticky || !el) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const top = Math.max(0, el.getBoundingClientRect().top);
+      el.style.maxHeight = `${Math.max(320, window.innerHeight - top - 16)}px`;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    };
+    fit();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [sticky]);
 
   return (
     <aside
       data-ah="booking-card"
       data-ah-variant={placement}
-      aria-label={t("detail.booking.title")}
+      aria-labelledby={headingId}
       className={`hidden lg:z-[25] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:self-start ${sticky ? "lg:sticky lg:top-[var(--ah-detail-sticky-top)]" : ""}`}
     >
       {/* The whole card scrolls inside itself when the screen is short; the total + Continue stay pinned
           to its bottom edge. The date panel is a top-layer dialog, so this scroll box never clips it. */}
       <div
-        className="flex flex-col gap-4 overflow-y-auto overflow-x-hidden overscroll-contain border p-6 pb-0"
+        ref={cardRef}
+        className="flex flex-col gap-4 overflow-y-auto overflow-x-hidden overscroll-contain border p-6 pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{
           background: "var(--ah-booking-card-bg)",
           borderColor: "var(--ah-booking-card-border)",
           boxShadow: "var(--ah-booking-card-shadow)",
           borderRadius: "var(--ah-booking-card-radius)",
-          maxHeight: sticky ? "calc(100dvh - var(--ah-detail-sticky-top) - 1.5rem)" : undefined,
         }}
       >
-        <div className="flex shrink-0 flex-col gap-1.5">
-          <Cancellation cancellation={summary.cancellation} />
-          {summary.limited && summary.bookable && <p className="text-sm font-medium text-warning">{t("detail.limited")}</p>}
-        </div>
+        <h2 id={headingId} data-ah-part="title" className="shrink-0 text-xl">
+          {t("detail.booking.title")}
+        </h2>
         <BookingBody summary={summary}>
           <Widget
             mode="popover"
             months={summary.availabilityConfig.monthsDesktop}
             scrollClass="min-w-0"
+            ctaLabel={summary.ctaLabel}
             footerClass="sticky bottom-0 z-10 -mx-6 mt-auto shrink-0 border-t border-line bg-[var(--ah-booking-card-bg)] px-6 pt-4 pb-6"
           />
         </BookingBody>
@@ -211,14 +240,13 @@ function BookingBar({ summary }: { summary: BookingSummary }) {
               </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden p-4">
-              <Cancellation cancellation={summary.cancellation} />
               <BookingBody summary={summary}>
-                <Widget mode="sheet" months={1} scrollClass="flex min-w-0 flex-col" />
+                <Widget mode="sheet" months={1} scrollClass="flex min-w-0 flex-col" ctaLabel={summary.ctaLabel} />
               </BookingBody>
             </div>
             {summary.availability && (
               <div className="shrink-0 border-t border-line px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-                <SheetFooter />
+                <SheetFooter ctaLabel={summary.ctaLabel} />
               </div>
             )}
           </div>
@@ -229,14 +257,26 @@ function BookingBar({ summary }: { summary: BookingSummary }) {
 }
 
 /** The sheet's pinned footer sits outside the scroll area; on "choose first" it scrolls the results into view. */
-function SheetFooter() {
+function SheetFooter({ ctaLabel }: { ctaLabel: string }) {
+  const { when } = useAvailability();
+  const pickDateFirst = when.kind === "chip" && !!when.auto;
   return (
     <BookingFooter
+      ctaLabel={ctaLabel}
       onNeedsSelection={() => {
+        if (pickDateFirst) return document.querySelector<HTMLButtonElement>('[data-ah="booking-sheet"] [data-ah="when-field"] button')?.click();
         const sheet = document.querySelector<HTMLElement>('[data-ah="booking-sheet"] [data-ah="availability-results"]');
         sheet?.scrollIntoView({ block: "start", behavior: "smooth" });
         sheet?.focus({ preventScroll: true });
       }}
+      onNeedsAnswers={(id) => focusQuestion(document.querySelector<HTMLElement>('[data-ah="booking-sheet"] [data-ah="booking-questions"]'), id)}
     />
   );
+}
+
+/** Moves focus to an unanswered question (its first radio or its select). */
+function focusQuestion(container: HTMLElement | null, id: string) {
+  const field = container?.querySelector<HTMLElement>(`[data-question="${id}"] select, [data-question="${id}"] input`);
+  field?.scrollIntoView({ block: "center", behavior: "smooth" });
+  field?.focus({ preventScroll: true });
 }

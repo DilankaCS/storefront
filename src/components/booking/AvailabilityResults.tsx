@@ -4,9 +4,9 @@ import { forwardRef, useEffect, useRef, useState, type KeyboardEvent, type React
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import type { AvailabilityOption } from "@/data/types";
 import { useT, useTenantLocale } from "@/i18n/client";
-import { daysBetween, formatDay, formatLongDate, formatMonthName, formatMonthShort, formatShortDate, formatWeekdayShort, type ISODate } from "@/lib/dates";
+import { daysBetween, formatDateRange, formatDay, formatLongDate, formatMonthName, formatMonthShort, formatShortDate, formatWeekdayShort, type ISODate } from "@/lib/dates";
 import { formatPrice, priceBasisKey, priceBasisShortKey } from "@/lib/format";
-import { isBookable, optionTotal, useAvailability } from "./AvailabilityProvider";
+import { isBookable, useAvailability } from "./AvailabilityProvider";
 
 /**
  * Results area of the availability step (docs/ux/availability.md §4–6).
@@ -23,7 +23,12 @@ export const AvailabilityResults = forwardRef<HTMLDivElement, { onMoreDates: () 
 
   let statusText = "";
   let body: ReactNode;
-  if (!today || status === "loading") {
+  // Neutral start: no strip yet, but the next real open dates as one-tap shortcuts, so it's clear this is
+  // where you book and what to do next. Nothing is picked for the traveller.
+  if (when.kind === "chip" && when.auto) {
+    statusText = "";
+    body = today && status === "ready" ? <NextAvailable /> : null;
+  } else if (!today || status === "loading") {
     statusText = t("availability.loading");
     body = <Skeleton wide={departures} />;
   } else if (status === "error") {
@@ -45,7 +50,7 @@ export const AvailabilityResults = forwardRef<HTMLDivElement, { onMoreDates: () 
     const emptyText = chip?.range.kind === "thisMonth" ? t("availability.empty.month", { month: formatMonthName(today, locale) }) : t("availability.empty.upcoming");
     body = <Departures emptyText={emptyText} onMoreDates={onMoreDates} />;
   } else {
-    statusText = ctx.activeDay ? t("availability.timesOn", { date: formatDay(ctx.activeDay, locale) }) : "";
+    statusText = ctx.activeDay ? t("availability.timesOn", { date: formatDay(ctx.activeDay, locale) }) : t("availability.pickDay");
     body = <Days onMoreDates={onMoreDates} />;
   }
 
@@ -137,7 +142,7 @@ function TileStrip({ label, tiles, tileClass, onMoreDates }: { label: string; ti
 
   return (
     <div data-ah="date-strip" className="relative">
-      <div ref={scroller} onScroll={measure} role="radiogroup" aria-label={label} className="flex snap-x gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={scroller} onScroll={measure} role="radiogroup" aria-label={label} className="-m-1.5 flex snap-x gap-2 overflow-x-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tiles.map((tile, i) => (
           <button
             key={tile.key}
@@ -175,16 +180,20 @@ function TileStrip({ label, tiles, tileClass, onMoreDates }: { label: string; ti
       </div>
       {/* Scroll arrows sit inside the row over a fade, so they never cover a tile's text or overflow the card. */}
       {edges.start && (
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex w-12 items-center justify-start" style={{ background: "linear-gradient(to right, var(--ah-date-strip-fade) 45%, transparent)" }}>
-          <button type="button" tabIndex={-1} aria-label={t("availability.earlier")} onClick={() => scrollBy(-1)} className="ah-icon-btn pointer-events-auto size-9 rounded-full border border-line bg-surface text-fg shadow-card">
-            <ChevronLeftIcon size={18} />
+        <div className="pointer-events-none absolute -inset-y-1.5 -left-1.5 flex w-14 items-center justify-start" style={{ background: "linear-gradient(to right, var(--ah-date-strip-fade) 45%, transparent)" }}>
+          <button type="button" tabIndex={-1} aria-label={t("availability.earlier")} onClick={() => scrollBy(-1)} className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-full">
+            <span aria-hidden="true" className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-fg shadow-card">
+              <ChevronLeftIcon size={18} />
+            </span>
           </button>
         </div>
       )}
       {edges.end && (
-        <div className="pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end" style={{ background: "linear-gradient(to left, var(--ah-date-strip-fade) 45%, transparent)" }}>
-          <button type="button" tabIndex={-1} aria-label={t("availability.later")} onClick={() => scrollBy(1)} className="ah-icon-btn pointer-events-auto size-9 rounded-full border border-line bg-surface text-fg shadow-card">
-            <ChevronRightIcon size={18} />
+        <div className="pointer-events-none absolute -inset-y-1.5 -right-1.5 flex w-14 items-center justify-end" style={{ background: "linear-gradient(to left, var(--ah-date-strip-fade) 45%, transparent)" }}>
+          <button type="button" tabIndex={-1} aria-label={t("availability.later")} onClick={() => scrollBy(1)} className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-full">
+            <span aria-hidden="true" className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-fg shadow-card">
+              <ChevronRightIcon size={18} />
+            </span>
           </button>
         </div>
       )}
@@ -204,7 +213,10 @@ function Days({ onMoreDates }: { onMoreDates: () => void }) {
     const options = ctx.optionsOn(d);
     const open = options.some((o) => !o.soldOut);
     const checked = ctx.isChecked(d);
-    const state = !checked ? "notChecked" : open ? "available" : options.length ? "soldOut" : "closed";
+    // "Few left": every open slot that day has 5 or fewer places (a real number), shown in the tile's status line.
+    const openOptions = options.filter((o) => !o.soldOut);
+    const few = ctx.config.remaining && openOptions.length > 0 && openOptions.every((o) => o.remaining !== null && o.remaining <= 5);
+    const state = !checked ? "notChecked" : open ? (few ? "fewLeft" : "available") : options.length ? "soldOut" : "closed";
     return {
       key: d,
       selected: d === day,
@@ -216,7 +228,9 @@ function Days({ onMoreDates }: { onMoreDates: () => void }) {
           <span className={`text-xl font-bold leading-none tabular-nums ${state === "soldOut" || state === "closed" ? "line-through opacity-70" : ""}`}>{Number(d.slice(8, 10))}</span>
           <span className="text-xs">{formatMonthShort(d, locale)}</span>
           <span className="flex h-3.5 items-center text-[0.6875rem] font-medium leading-none">
-            {state === "available" ? (
+            {state === "fewLeft" ? (
+              <span className={d === day ? "" : "text-warning"}>{t("availability.fewLeft")}</span>
+            ) : state === "available" ? (
               <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: d === day ? "currentColor" : "var(--ah-calendar-dot)" }} />
             ) : state === "soldOut" ? (
               t("availability.full")
@@ -232,7 +246,13 @@ function Days({ onMoreDates }: { onMoreDates: () => void }) {
   return (
     <>
       <TileStrip label={t("availability.chooseDay")} tiles={tiles} tileClass="min-h-20 w-16" onMoreDates={onMoreDates} />
-      {day && <DaySlots date={day} />}
+      {day ? (
+        <DaySlots date={day} />
+      ) : (
+        <p data-ah-part="prompt" className="text-sm text-muted">
+          {t("availability.pickDay")}
+        </p>
+      )}
     </>
   );
 }
@@ -249,9 +269,14 @@ function DaySlots({ date }: { date: ISODate }) {
     return <Empty text={text} nearest={ctx.nearestTo(date)} label={t("availability.nearest")} />;
   }
 
+  // Sold by rate (no start times)? A dropdown: names are long and there may be many.
+  if (options.every((o) => !o.start && o.label)) return <RateSelect date={date} options={options} />;
+
   // One price for every time? Say it once in the header instead of on each button.
+  // Not when participant groups show their own prices (Adults / Children): one "per person" figure would mislead.
   const first = options[0].price;
-  const uniform = options.every((o) => o.price.amount === first.amount && o.price.basis === first.basis);
+  const groupPrices = ctx.booking.bands.some((b) => b.price !== undefined);
+  const uniform = !groupPrices && options.every((o) => o.price.amount === first.amount && o.price.basis === first.basis);
 
   return (
     <section data-ah-part="times" className="flex flex-col gap-2.5">
@@ -263,7 +288,53 @@ function DaySlots({ date }: { date: ISODate }) {
           </p>
         )}
       </div>
-      <SlotGrid options={options} showPrice={!uniform} />
+      <SlotGrid options={options} showPrice={!uniform && !groupPrices} />
+    </section>
+  );
+}
+
+/**
+ * Rates for one day as a native select: each option says its name, price and availability, so the
+ * choice is made in one place. Sold-out or too-small rates stay listed but can't be picked.
+ */
+function RateSelect({ date, options }: { date: ISODate; options: AvailabilityOption[] }) {
+  const t = useT();
+  const { locale } = useTenantLocale();
+  const ctx = useAvailability();
+  const id = `rate-${date}`;
+  const selected = options.find((o) => o.id === ctx.selected?.id);
+  const noteFor = (o: AvailabilityOption) => {
+    if (o.soldOut) return t("availability.soldOut");
+    if (o.remaining !== null && o.remaining < ctx.participants) return t("availability.onlyLeft", { count: o.remaining });
+    if (ctx.config.remaining && o.remaining !== null && o.remaining <= 5) return t("availability.left", { count: o.remaining });
+    return null;
+  };
+
+  return (
+    <section data-ah-part="rates" className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-semibold text-heading">
+        {t("availability.optionsOn", { date: formatDay(date, locale) })}
+      </label>
+      <select
+        id={id}
+        value={selected?.id ?? ""}
+        onChange={(e) => ctx.select(options.find((o) => o.id === e.target.value) ?? null)}
+        className="ah-select min-h-12 w-full"
+        style={{ borderColor: "var(--ah-booking-field-border)", borderRadius: "var(--ah-booking-field-radius)", background: "var(--ah-booking-field-bg)", color: "var(--ah-booking-field-text)" }}
+      >
+        <option value="" disabled>
+          {t("availability.chooseOption")}
+        </option>
+        {options.map((o) => {
+          const note = noteFor(o);
+          const price = `${formatPrice(o.price.amount, locale, o.price.currency)}${t(priceBasisShortKey[o.price.basis])}`;
+          return (
+            <option key={o.id} value={o.id} disabled={!isBookable(o, ctx.participants)}>
+              {[o.label, price, note].filter(Boolean).join(" · ")}
+            </option>
+          );
+        })}
+      </select>
     </section>
   );
 }
@@ -303,6 +374,7 @@ function SlotButton({ option: o, showDate, showPrice }: { option: AvailabilityOp
     <button
       type="button"
       data-ah-part="slot"
+      aria-label={[o.start ?? o.label, showDate ? formatDay(o.date, locale) : null, showPrice ? `${formatPrice(o.price.amount, locale, o.price.currency)} ${t(priceBasisKey[o.price.basis])}` : null, note?.text].filter(Boolean).join(", ")}
       aria-pressed={selected}
       disabled={!bookable}
       onClick={() => ctx.select(o)}
@@ -316,7 +388,7 @@ function SlotButton({ option: o, showDate, showPrice }: { option: AvailabilityOp
       }}
     >
       {showDate && <span className="text-xs">{formatDay(o.date, locale)}</span>}
-      <span className={`text-base font-semibold tabular-nums ${o.soldOut ? "line-through" : ""}`}>{o.start}</span>
+      <span className={`text-base font-semibold tabular-nums ${o.soldOut ? "line-through" : ""}`}>{o.start ?? o.label}</span>
       {showPrice && (
         <span className={o.soldOut ? "line-through" : ""}>
           {formatPrice(o.price.amount, locale, o.price.currency)}
@@ -382,7 +454,7 @@ function Departures({ emptyText, onMoreDates }: { emptyText: string; onMoreDates
   return (
     <>
       <TileStrip label={t("availability.chooseDeparture")} tiles={tiles} tileClass="min-h-24 w-28" onMoreDates={onMoreDates} />
-      {ctx.selected ? <TripCard option={ctx.selected} /> : <p className="text-sm text-muted">{t("availability.chooseFirst.departure")}</p>}
+      {ctx.selected ? <TripCard option={ctx.selected} /> : <p data-ah-part="prompt" className="text-sm text-muted">{t("availability.pickDeparture")}</p>}
     </>
   );
 }
@@ -410,8 +482,8 @@ function TripCard({ option: dep }: { option: AvailabilityOption }) {
       <p className="text-sm">
         {t("availability.tripPrice", {
           price: formatPrice(dep.price.amount, locale, dep.price.currency),
-          travellers: t.plural(ctx.def.participants.count, ctx.participants),
-          total: formatPrice(optionTotal(dep, ctx.participants), locale, dep.price.currency),
+          travellers: t.plural(ctx.def.participants.count, ctx.totalPeople),
+          total: formatPrice(ctx.totalFor(dep), locale, dep.price.currency),
         })}
       </p>
       {note && <p className="text-sm font-medium text-warning">{note}</p>}
@@ -515,5 +587,57 @@ function JustBooked() {
         <p className="text-sm text-muted">{t("availability.noAlternatives")}</p>
       )}
     </div>
+  );
+}
+
+/**
+ * Neutral start: the first few real open dates (or departures) as chips. One tap picks the date and shows
+ * its times; the date field above opens the full calendar. "Few left" only where it's true.
+ */
+function NextAvailable() {
+  const t = useT();
+  const { locale } = useTenantLocale();
+  const ctx = useAvailability();
+  const departures = ctx.def.mode === "departures";
+
+  const picks: { date: ISODate; label: string; few: boolean }[] = departures
+    ? ctx
+        .windowOptions()
+        .filter((o) => isBookable(o, ctx.participants))
+        .slice(0, 3)
+        .map((o) => ({ date: o.date, label: formatDateRange(o.date, o.end ?? o.date, locale), few: o.remaining !== null && o.remaining <= 5 }))
+    : ctx.stripDays
+        .map((d) => ({ d, open: ctx.optionsOn(d).filter((o) => isBookable(o, ctx.participants)) }))
+        .filter((x) => x.open.length > 0)
+        .slice(0, 3)
+        .map(({ d, open }) => ({
+          date: d,
+          label: d === ctx.today ? `${t("availability.today")} ${formatShortDate(d, locale)}` : formatDay(d, locale),
+          few: open.every((o) => o.remaining !== null && o.remaining <= 5),
+        }));
+
+  return (
+    <section data-ah-part="next-available" className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold text-heading">{t("availability.nextAvailable")}</h3>
+      {picks.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {picks.map((p) => (
+            <li key={p.date}>
+              <button
+                type="button"
+                onClick={() => ctx.setWhen({ kind: "date", date: p.date })}
+                className="flex min-h-11 flex-col items-start justify-center border px-3 py-1.5 text-left text-sm font-semibold leading-tight"
+                style={{ borderRadius: "var(--ah-availability-chip-radius)", background: "var(--ah-availability-chip-bg)", color: "var(--ah-availability-chip-text)", borderColor: "var(--ah-availability-chip-border)" }}
+              >
+                {p.label}
+                {ctx.config.remaining && p.few && <span className="text-xs font-medium text-warning">{t("availability.fewLeft")}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">{t("availability.noneSoon")}</p>
+      )}
+    </section>
   );
 }

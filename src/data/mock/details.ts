@@ -9,6 +9,15 @@ import type { Product, ProductDetail } from "../types";
 
 type DetailContent = Partial<Omit<ProductDetail, keyof Product | "gallery">> & { photoCount?: number };
 
+const PICKUPS = [
+  { id: "visitor-centre", label: "Tromsø Visitor Centre (meeting point, 18:00)" },
+  { id: "radisson", label: "Radisson Blu Hotel (17:45)" },
+  { id: "clarion-edge", label: "Clarion Hotel The Edge (17:45)" },
+  { id: "scandic-ishavet", label: "Scandic Ishavshotel (17:50)" },
+  { id: "thon-polar", label: "Thon Hotel Polar (17:50)" },
+  { id: "arctic-treehouse", label: "Arctic Treehouse Hotel (17:15)" },
+];
+
 const rich: Record<string, DetailContent> = {
   /* ---------------- FarOut */
   "northern-lights-chase-tromso": {
@@ -42,6 +51,19 @@ const rich: Record<string, DetailContent> = {
     meetingPoint: { name: "Tromsø Visitor Centre", address: "Samuel Arnesens gate 5, 9008 Tromsø, Norway", directions: "Look for the minibus with our logo outside the main entrance.", lat: 69.6488, lng: 18.9551 },
     cancellation: { kind: "free", hoursBefore: 24, text: "Cancel up to 24 hours before the start time for a full refund. Cancellations later than 24 hours before, and no-shows, are not refunded. If we cancel because of weather or safety, you get a full refund or a new date." },
     operator: { name: "Arctic Sky Tours AS", phone: "+47 400 00 000", email: "hello@arcticsky.example" },
+    booking: {
+      bands: [
+        { id: "adult", label: "Adults", ageMin: 15, ageMax: 99, price: 1690, min: 1 },
+        { id: "child", label: "Children", ageMin: 4, ageMax: 14, price: 1015 },
+        { id: "infant", label: "Infants", ageMin: 0, ageMax: 3, price: 0, max: 2, takesSpot: false },
+      ],
+      minTotal: 1,
+      maxTotal: 16,
+      questions: [
+        { id: "pickup", label: "Where should we pick you up?", required: true, options: PICKUPS },
+        { id: "dropoff", label: "Where should we drop you off?", required: true, options: PICKUPS },
+      ],
+    },
   },
   "self-drive-husky-sledding": {
     photoCount: 5,
@@ -59,6 +81,14 @@ const rich: Record<string, DetailContent> = {
     meetingPoint: { name: "Radisson Blu Hotel bus stop", address: "Sjøgata 7, 9008 Tromsø, Norway", lat: 69.6505, lng: 18.9591 },
     cancellation: { kind: "free", hoursBefore: 48 },
     operator: { name: "Lyngen Huskies" },
+    booking: {
+      bands: [
+        { id: "adult", label: "Adults (drivers)", ageMin: 18, ageMax: 99, price: 2590, min: 1 },
+        { id: "child", label: "Children (ride in the sled)", ageMin: 4, ageMax: 17, price: 1290 },
+      ],
+      maxTotal: 12,
+      questions: [{ id: "transfer", label: "Do you need hotel pick-up?", required: true, options: [{ id: "yes", label: "Yes, pick me up in Tromsø" }, { id: "no", label: "No, I'll get to the kennel myself" }] }],
+    },
   },
   "arctic-wilderness-camp": { bookable: false },
 
@@ -81,6 +111,13 @@ const rich: Record<string, DetailContent> = {
     meetingPoint: { name: "Bergen Railway Station", address: "Strømgaten 4, 5015 Bergen, Norway", lat: 60.3903, lng: 5.3332 },
     cancellation: { kind: "free", hoursBefore: 24 },
     operator: { name: "Fjord Tours Norway" },
+    booking: {
+      bands: [
+        { id: "adult", label: "Adults", ageMin: 16, ageMax: 99, price: 210, min: 1 },
+        { id: "child", label: "Children", ageMin: 4, ageMax: 15, price: 105 },
+        { id: "infant", label: "Infants", ageMin: 0, ageMax: 3, price: 0, takesSpot: false },
+      ],
+    },
   },
   "helsinki-food-walk": {
     photoCount: 4,
@@ -111,6 +148,20 @@ const rich: Record<string, DetailContent> = {
     meetingPoint: { name: "Cortina Guides Office", address: "Corso Italia 69, 32043 Cortina d'Ampezzo, Italy", lat: 46.5384, lng: 12.1372 },
     cancellation: { kind: "free", hoursBefore: 72 },
     operator: { name: "Dolomiti Guides" },
+    booking: {
+      bands: [{ id: "climber", label: "Climbers", ageMin: 12, ageMax: 75, min: 1, max: 6 }],
+      questions: [
+        { id: "boots", label: "Do you need to rent hiking boots?", required: true, options: [{ id: "no", label: "No, I have my own" }, { id: "yes", label: "Yes, please (free)" }] },
+        { id: "level", label: "Your fitness level", required: false, options: [{ id: "easy", label: "I walk now and then" }, { id: "fit", label: "I hike regularly" }, { id: "sporty", label: "I do mountain sports" }] },
+      ],
+    },
+  },
+  "dolomites-hut-trek-5-day": {
+    photoCount: 3,
+    booking: {
+      bands: [{ id: "traveller", label: "Travellers", ageMin: 16, ageMax: 80, min: 1, max: 8 }],
+      questions: [{ id: "room", label: "Room preference in the huts", required: true, options: [{ id: "shared", label: "Shared dormitory" }, { id: "twin", label: "Twin room (when available)" }] }],
+    },
   },
   "ticino-canyoning": {
     photoCount: 5,

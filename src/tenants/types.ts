@@ -122,7 +122,7 @@ export type TenantConfig = {
   features?: {
     basket?: boolean;
     reviews?: boolean;
-    /** Maps (detail page location map now; listing map later). */
+    /** Maps: the detail page location map, and the listing mini map and map view. */
     map?: boolean;
   };
 };

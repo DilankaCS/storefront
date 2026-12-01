@@ -10,7 +10,11 @@ export type ListingQuery = {
   duration: DurationBucket[];
   sort: SortKey;
   page: number;
+  /** "grid" (default) or "map". Map is ignored when the tenant has the map feature off. */
+  view: ListingViewMode;
 };
+
+export type ListingViewMode = "grid" | "map";
 
 export const DURATION_BUCKETS: DurationBucket[] = ["upTo2h", "2to4h", "4to8h", "fullDay"];
 
@@ -30,6 +34,7 @@ export function parseListingQuery(raw: RawParams, allowedSorts: SortKey[], allow
     duration: list(raw.duration).filter((d): d is DurationBucket => DURATION_BUCKETS.includes(d as DurationBucket)),
     sort: sortRaw && allowedSorts.includes(sortRaw) ? sortRaw : (allowedSorts[0] ?? "recommended"),
     page: Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1,
+    view: first(raw.view) === "map" ? "map" : "grid",
   };
 }
 
@@ -41,6 +46,7 @@ export function listingQueryToString(query: ListingQuery, defaultSort: SortKey):
   if (query.duration.length) parts.push(`duration=${query.duration.join(",")}`);
   if (query.sort !== defaultSort) parts.push(`sort=${query.sort}`);
   if (query.page > 1) parts.push(`page=${query.page}`);
+  if (query.view === "map") parts.push("view=map");
   return parts.join("&");
 }
 

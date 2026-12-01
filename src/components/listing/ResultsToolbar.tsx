@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SlidersIcon, XIcon } from "@/components/icons";
+import { GlobeIcon, GridIcon, SlidersIcon, XIcon } from "@/components/icons";
 import type { SortKey } from "@/data/types";
 import { useT } from "@/i18n/client";
 import type { DictKey } from "@/i18n/en";
@@ -17,10 +17,13 @@ export function ResultsToolbar({
   total,
   groups,
   sortOptions,
+  map,
 }: {
   total: number;
   groups: FacetGroup[];
   sortOptions: SortKey[];
+  /** Tenant has the map feature on: show the Map view / Grid view switch */
+  map: boolean;
 }) {
   const t = useT();
   const { query, navigate, isPending } = useListingNav();
@@ -42,13 +45,28 @@ export function ResultsToolbar({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Filter dropdowns (only shown when the tenant puts filters above the results) share the row with sort */}
         <FilterBar groups={groups} />
+        {map && (
+          // One button that names the other view. It sits with the filter dropdowns (filters on top). With filters
+          // in the column, "Map view" is hidden on wide screens (the column has the mini map) and "Grid view" moves
+          // next to Sort (listing-layout.ts). "Grid view" always shows: it is the way back.
+          <button
+            type="button"
+            data-ah-part="view-toggle"
+            data-ah-view-target={query.view === "map" ? "grid" : "map"}
+            className="ah-btn ah-btn-secondary px-4"
+            onClick={() => navigate({ view: query.view === "map" ? "grid" : "map" })}
+          >
+            {query.view === "map" ? <GridIcon size={18} /> : <GlobeIcon size={18} />}
+            {query.view === "map" ? t("view.grid") : t("view.map")}
+          </button>
+        )}
         <p role="status" aria-live="polite" className="sr-only">
           {/* Count is not shown visually (design decision), but screen readers still hear it when results change */}
           <span className="sr-only">{t.plural("results.count", total)}</span>
           {isPending && <span className="sr-only">{t("results.updating")}</span>}
         </p>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div data-ah-part="toolbar-end" className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             className="ah-btn ah-btn-secondary px-4 lg:hidden"

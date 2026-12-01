@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { fetchAvailability, reserveOption } from "@/app/actions/availability";
 import type { AvailabilityChip, AvailabilityDefinition } from "@/data/product-types";
-import type { AvailabilityOption, PriceBasis } from "@/data/types";
+import type { AvailabilityOption, BookingQuestion, ParticipantBand, PriceBasis } from "@/data/types";
 import { addDays, eachDay, endOfMonth, isISODate, todayLocal, type ISODate } from "@/lib/dates";
 import type { AvailabilityConfig } from "@/tenants/types";
 
@@ -14,7 +14,8 @@ import type { AvailabilityConfig } from "@/tenants/types";
  * service through server actions (seam 3); nothing here knows about the mock.
  */
 
-export type When = { kind: "chip"; id: string } | { kind: "date"; date: ISODate };
+/** `auto`: the untouched default window. The field then shows a neutral "Pick a date" prompt and nothing is pre-selected. */
+export type When = { kind: "chip"; id: string; auto?: boolean } | { kind: "date"; date: ISODate };
 export type Status = "loading" | "ready" | "error";
 export type ReserveState = { status: "idle" | "pending" | "error" } | { status: "failed"; failedId: string; alternatives: AvailabilityOption[] };
 
@@ -42,8 +43,10 @@ export function chipWindow(chip: AvailabilityChip, today: ISODate): { from: ISOD
 
 export const isBookable = (o: AvailabilityOption, participants: number) => !o.soldOut && (o.remaining === null || o.remaining >= participants);
 
-export const optionTotal = (o: { price: { amount: number; basis: PriceBasis } }, participants: number) =>
-  o.price.basis === "person" ? o.price.amount * participants : o.price.amount;
+/** The product's participant groups, limits and questions, with defaults applied (resolved on the server). */
+export type ResolvedBooking = { bands: ParticipantBand[]; minTotal: number; maxTotal: number; questions: BookingQuestion[] };
+
+export type Hint = null | "selection" | "questions";
 
 type Ctx = {
   def: AvailabilityDefinition;
@@ -54,8 +57,22 @@ type Ctx = {
   maxDate: ISODate | null;
   when: When;
   setWhen: (w: When) => void;
+  booking: ResolvedBooking;
+  /** People per participant group. */
+  counts: Record<string, number>;
+  setCount: (bandId: string, n: number) => void;
+  canAdd: (bandId: string) => boolean;
+  canRemove: (bandId: string) => boolean;
+  /** Everyone in the group. */
+  totalPeople: number;
+  /** Places needed (groups with takesSpot: false, e.g. lap infants, don't count). */
   participants: number;
-  setParticipants: (n: number) => void;
+  /** Honest total for an option with the current group: per-group prices, or the flat group/unit price. */
+  totalFor: (o: { price: { amount: number; basis: PriceBasis } }) => number;
+  answers: Record<string, string>;
+  setAnswer: (questionId: string, optionId: string) => void;
+  /** First required question still unanswered, if any. */
+  missingQuestion: BookingQuestion | null;
   selected: AvailabilityOption | null;
   select: (o: AvailabilityOption | null) => void;
   /** Status of the data behind the current "When". */
@@ -70,13 +87,16 @@ type Ctx = {
   nearestTo: (from: ISODate, to?: ISODate) => ISODate[];
   /** Days in the date strip (slots). */
   stripDays: ISODate[];
+  /** True only when it's real: at least half of the days with tours (or the next departures) in the default
+   *  window are full or down to 5 or fewer places. Drives the "Few spots left this week" label. */
+  fillingUp: boolean;
   /** Day whose times are shown (slots). */
   activeDay: ISODate | null;
   setActiveDay: (d: ISODate) => void;
   reserve: ReserveState;
-  hint: boolean;
-  /** Returns "needsSelection" so the calling view can move focus to its results. */
-  continueBooking: () => Promise<"needsSelection" | "done">;
+  hint: Hint;
+  /** Tells the calling view where to move focus when something is missing. */
+  continueBooking: () => Promise<"needsSelection" | "needsAnswers" | "done">;
 };
 
 const AvailabilityContext = createContext<Ctx | null>(null);
@@ -91,12 +111,14 @@ export function AvailabilityProvider({
   def,
   config,
   product,
+  booking,
   prefill,
   children,
 }: {
   def: AvailabilityDefinition;
   config: AvailabilityConfig;
   product: AvailabilityProduct;
+  booking: ResolvedBooking;
   prefill: { from?: string; guests?: string };
   children: ReactNode;
 }) {
@@ -104,25 +126,35 @@ export function AvailabilityProvider({
   // The visitor's "today" is only known in the browser (null during SSR), so SSR and hydration stay identical.
   const today = useSyncExternalStore(noopSubscribe, todayLocal, () => null);
   const [whenState, setWhenState] = useState<When>(() =>
-    isISODate(prefill.from) ? { kind: "date", date: prefill.from } : { kind: "chip", id: def.defaultChip },
+    isISODate(prefill.from) ? { kind: "date", date: prefill.from } : { kind: "chip", id: def.defaultChip, auto: true },
   );
-  const [participants, setParticipantsState] = useState(() => {
+  // Start with 2 in the first group (or ?guests=), every other group at its minimum.
+  const [counts, setCounts] = useState<Record<string, number>>(() => {
     const n = Number.parseInt(prefill.guests ?? "", 10);
-    return Number.isFinite(n) ? Math.min(def.participants.max, Math.max(def.participants.min, n)) : Math.max(def.participants.min, Math.min(2, def.participants.max));
+    return Object.fromEntries(
+      booking.bands.map((b, i) => {
+        const min = b.min ?? 0;
+        const max = Math.min(b.max ?? Infinity, booking.maxTotal);
+        return [b.id, i === 0 ? Math.max(min, Math.max(booking.minTotal, Math.min(max, Number.isFinite(n) ? n : 2))) : min];
+      }),
+    );
   });
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const totalPeople = booking.bands.reduce((sum, b) => sum + (counts[b.id] ?? 0), 0);
+  const participants = booking.bands.reduce((sum, b) => sum + (b.takesSpot === false ? 0 : (counts[b.id] ?? 0)), 0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeDayState, setActiveDayState] = useState<ISODate | null>(null);
   const [cache, setCache] = useState<Cache>({ byDate: {}, checked: {}, open: {} });
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [reserve, setReserve] = useState<ReserveState>({ status: "idle" });
-  const [hint, setHint] = useState(false);
+  const [hint, setHint] = useState<Hint>(null);
   const request = useRef(0);
   const touched = useRef(false);
 
   // A prefilled date in the past falls back to the default chip.
   const when = useMemo<When>(
-    () => (today && whenState.kind === "date" && whenState.date < today ? { kind: "chip", id: def.defaultChip } : whenState),
+    () => (today && whenState.kind === "date" && whenState.date < today ? { kind: "chip", id: def.defaultChip, auto: true } : whenState),
     [today, whenState, def.defaultChip],
   );
 
@@ -221,28 +253,41 @@ export function AvailabilityProvider({
     return eachDay(w.from, w.to);
   }, [today, def.mode, when, windowOf]);
 
-  /** The day whose times are shown: the tapped tile, else the chosen date, else the first open day. */
+  /** The day whose times are shown: the tapped tile, else the chosen date, else none (neutral start). */
   const activeDay = useMemo(() => {
     if (!stripDays.length) return null;
     if (activeDayState && stripDays.includes(activeDayState)) return activeDayState;
     if (when.kind === "date") return when.date;
-    return stripDays.find((d) => (cache.byDate[d] ?? []).some((o) => !o.soldOut)) ?? stripDays[0];
-  }, [stripDays, activeDayState, when, cache.byDate]);
+    // No day is picked for the traveller: the strip waits for a tap.
+    return null;
+  }, [stripDays, activeDayState, when]);
 
-  // Selection is derived. Packages default to the chosen (or first open) departure so the trip card and
-  // total show straight away; anything that no longer fits the group size is simply not selected.
+  const fillingUp = useMemo(() => {
+    if (!today || !config.remaining || status !== "ready") return false;
+    const low = (o: AvailabilityOption) => o.soldOut || (o.remaining !== null && o.remaining <= 5);
+    let groups: AvailabilityOption[][];
+    if (def.mode === "departures") {
+      groups = windowOptions().map((o) => [o]);
+    } else {
+      groups = stripDays.map((d) => cache.byDate[d] ?? []).filter((opts) => opts.length > 0);
+    }
+    if (!groups.length || !groups.some((g) => g.some((o) => !o.soldOut))) return false;
+    const lowCount = groups.filter((g) => g.every(low)).length;
+    return lowCount / groups.length >= 0.5;
+  }, [today, config.remaining, status, def.mode, windowOptions, stripDays, cache.byDate]);
+
+  // Selection is derived and never guessed for the traveller: only what they picked, or (packages) the
+  // departure on the start date they picked. Anything that no longer fits the group size is not selected.
   const selected = useMemo(() => {
     let found: AvailabilityOption | undefined;
     if (selectedId) {
       const date = selectedId.split("|")[1];
       found = (cache.byDate[date] ?? []).find((o) => o.id === selectedId) ?? (reserve.status === "failed" ? reserve.alternatives.find((o) => o.id === selectedId) : undefined);
-    } else if (def.mode === "departures" && today && reserve.status !== "failed") {
-      const w = windowOf(when, today);
-      const candidates = eachDay(w.from, w.to).flatMap((d) => cache.byDate[d] ?? []);
-      found = (w.limit ? candidates.slice(0, w.limit) : candidates).find((o) => isBookable(o, participants));
+    } else if (def.mode === "departures" && when.kind === "date" && reserve.status !== "failed") {
+      found = (cache.byDate[when.date] ?? []).find((o) => o.end);
     }
     return found && isBookable(found, participants) ? found : null;
-  }, [def.mode, today, when, windowOf, selectedId, cache.byDate, reserve, participants]);
+  }, [def.mode, when, selectedId, cache.byDate, reserve, participants]);
 
   // Keep the URL in step (refresh / share / Back keep the choice). Unknown params are left alone.
   useEffect(() => {
@@ -251,9 +296,9 @@ export function AvailabilityProvider({
     if (when.kind === "date") url.searchParams.set("from", when.date);
     else url.searchParams.delete("from");
     url.searchParams.delete("to");
-    url.searchParams.set("guests", String(participants));
+    url.searchParams.set("guests", String(totalPeople));
     window.history.replaceState(window.history.state, "", url);
-  }, [when, participants]);
+  }, [when, totalPeople]);
 
   const setWhen = useCallback((w: When) => {
     touched.current = true;
@@ -261,33 +306,77 @@ export function AvailabilityProvider({
     setActiveDayState(null);
     setSelectedId(null);
     setReserve({ status: "idle" });
-    setHint(false);
+    setHint(null);
   }, []);
 
-  const setParticipants = useCallback(
-    (n: number) => {
-      touched.current = true;
-      setParticipantsState(Math.min(def.participants.max, Math.max(def.participants.min, n)));
+  const bandById = useCallback((id: string) => booking.bands.find((b) => b.id === id), [booking.bands]);
+
+  const canAdd = useCallback(
+    (id: string) => {
+      const b = bandById(id);
+      return !!b && (counts[id] ?? 0) < (b.max ?? Infinity) && totalPeople < booking.maxTotal;
     },
-    [def.participants.max, def.participants.min],
+    [bandById, counts, totalPeople, booking.maxTotal],
   );
+
+  const canRemove = useCallback(
+    (id: string) => {
+      const b = bandById(id);
+      return !!b && (counts[id] ?? 0) > (b.min ?? 0) && totalPeople > booking.minTotal;
+    },
+    [bandById, counts, totalPeople, booking.minTotal],
+  );
+
+  const setCount = useCallback(
+    (id: string, n: number) => {
+      const current = counts[id] ?? 0;
+      if ((n > current && !canAdd(id)) || (n < current && !canRemove(id))) return;
+      touched.current = true;
+      setCounts((c) => ({ ...c, [id]: n }));
+    },
+    [counts, canAdd, canRemove],
+  );
+
+  const totalFor = useCallback(
+    (o: { price: { amount: number; basis: PriceBasis } }) => {
+      if (o.price.basis !== "person") return o.price.amount;
+      // Group prices are set against the product's base price; a dearer or cheaper slot scales them alike.
+      const factor = product.price.amount > 0 ? o.price.amount / product.price.amount : 1;
+      const sum = booking.bands.reduce((total, b) => total + (counts[b.id] ?? 0) * (b.price !== undefined ? b.price * factor : o.price.amount), 0);
+      return Math.round(sum * 100) / 100;
+    },
+    [booking.bands, counts, product.price.amount],
+  );
+
+  const missingQuestion = booking.questions.find((q) => q.required && !answers[q.id]) ?? null;
+
+  const setAnswer = useCallback((questionId: string, optionId: string) => {
+    setAnswers((a) => ({ ...a, [questionId]: optionId }));
+    setHint((h) => (h === "questions" ? null : h));
+  }, []);
 
   const select = useCallback((o: AvailabilityOption | null) => {
     setSelectedId(o?.id ?? null);
-    setHint(false);
+    setHint(null);
     if (o) setReserve((r) => (r.status === "failed" && r.failedId !== o.id ? r : { status: "idle" }));
   }, []);
 
   const continueBooking = useCallback(async () => {
     if (!selected) {
-      setHint(true);
+      setHint("selection");
       return "needsSelection" as const;
+    }
+    if (missingQuestion) {
+      setHint("questions");
+      return "needsAnswers" as const;
     }
     setReserve({ status: "pending" });
     try {
       const result = await reserveOption({ tenant: product.tenant, slug: product.slug, optionId: selected.id, participants });
       if (result.ok) {
-        const params = new URLSearchParams({ product: product.slug, option: selected.id, guests: String(participants) });
+        const params = new URLSearchParams({ product: product.slug, option: selected.id });
+        for (const b of booking.bands) if (counts[b.id]) params.set(`n_${b.id}`, String(counts[b.id]));
+        for (const [q, a] of Object.entries(answers)) params.set(`q_${q}`, a);
         router.push(`/${product.tenant}/basket?${params}`);
         setReserve({ status: "idle" });
         return "done" as const;
@@ -303,7 +392,7 @@ export function AvailabilityProvider({
       setReserve({ status: "error" });
     }
     return "done" as const;
-  }, [selected, participants, product.tenant, product.slug, router]);
+  }, [selected, missingQuestion, participants, product.tenant, product.slug, router, booking.bands, counts, answers]);
 
   const value: Ctx = {
     def,
@@ -313,8 +402,17 @@ export function AvailabilityProvider({
     maxDate,
     when,
     setWhen,
+    booking,
+    counts,
+    setCount,
+    canAdd,
+    canRemove,
+    totalPeople,
     participants,
-    setParticipants,
+    totalFor,
+    answers,
+    setAnswer,
+    missingQuestion,
     selected,
     select,
     status,
@@ -325,10 +423,11 @@ export function AvailabilityProvider({
     nearest,
     nearestTo,
     stripDays,
+    fillingUp,
     activeDay,
     setActiveDay: (d: ISODate) => {
       setActiveDayState(d);
-      setHint(false);
+      setHint(null);
     },
     reserve,
     hint,

@@ -23,6 +23,24 @@ function hash(s: string): number {
 
 const TIMES = ["08:00", "09:00", "10:00", "11:30", "13:00", "14:00", "16:30", "18:00", "19:30"];
 
+/** Products sold by rate (an option per day) instead of by start time. */
+const RATES: Record<string, { id: string; label: string; amount: number }[]> = {
+  "aurora-sky-station-abisko": [
+    { id: "entry", label: "Evening entry", amount: 1290 },
+    { id: "dinner", label: "Evening entry with 4-course dinner", amount: 2490 },
+    { id: "photo", label: "Evening entry with photo guide", amount: 1790 },
+  ],
+  "stockholm-archipelago-boat": [
+    { id: "loop", label: "Archipelago loop (2.5 h)", amount: 49 },
+    { id: "pass", label: "Hop-on hop-off day pass", amount: 79 },
+  ],
+  "lake-garda-paddleboard": [
+    { id: "group", label: "Group lesson", amount: 45 },
+    { id: "private", label: "Private lesson", amount: 95 },
+    { id: "rental", label: "Board rental only (2 h)", amount: 25 },
+  ],
+};
+
 function findProduct(tenant: string, slug: string): Product | undefined {
   return mockCatalog[tenant]?.products.find((p) => p.slug === slug);
 }
@@ -30,6 +48,13 @@ function findProduct(tenant: string, slug: string): Product | undefined {
 function slotsFor(product: Product, date: string): AvailabilityOption[] {
   const h = hash(`${product.slug}|${date}`);
   if (h % 11 === 0) return []; // closed that day
+  const rates = RATES[product.slug];
+  if (rates) {
+    return rates.map((r) => {
+      const remaining = h % 9 === 4 ? 0 : Math.max(0, (hash(`${product.slug}|${date}|${r.id}`) % 16) - 3);
+      return { id: `${product.slug}|${date}|${r.id}`, date, label: r.label, price: { amount: r.amount, currency: product.price.currency, basis: product.price.basis }, remaining, soldOut: remaining === 0 };
+    });
+  }
   const count = product.durationMinutes > 480 ? 1 : product.durationMinutes > 240 ? 2 : 3;
   const offset = hash(product.slug) % (TIMES.length - count);
   const daySoldOut = h % 9 === 4;
