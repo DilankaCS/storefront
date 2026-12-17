@@ -1,5 +1,5 @@
 import { PageIntro } from "@/components/PageIntro";
-import { listingLayoutCss } from "./listing-layout";
+import { listingLayoutCss, listingLayoutHref } from "./listing-layout";
 import type { ResolvedTenant } from "@/tenants/types";
 
 /**
@@ -36,7 +36,7 @@ export function ListingSkeleton({
           </div>
         </div>
       )}
-      <style href="ah-listing-layout" precedence="default">
+      <style href={listingLayoutHref} precedence="default">
         {listingLayoutCss}
       </style>
       <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-x-10">

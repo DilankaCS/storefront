@@ -263,6 +263,151 @@ export type ComponentTokens = {
     selectedBg: string;
     selectedBorder: string;
   };
+  /** Basket line items. */
+  basketItem: {
+    bg: string;
+    border: string;
+    radius: string;
+    shadow: string;
+    /** "Just added" / "Updated" highlight. */
+    highlightBg: string;
+    highlightBorder: string;
+    imageRadius: string;
+    /** Thumbnail ratio for the "wide" thumbnail variant ("square" is always 1 / 1). */
+    imageRatio: string;
+  };
+  /** Basket summary card (total + checkout). */
+  basketSummary: {
+    bg: string;
+    border: string;
+    radius: string;
+    shadow: string;
+  };
+  /** Mobile bottom bar on the basket (total + checkout). */
+  basketBar: {
+    bg: string;
+    border: string;
+    shadow: string;
+  };
+  /** Booking journey progress (Basket → Your details → Review & pay → Confirmation). */
+  journeySteps: {
+    doneBg: string;
+    doneText: string;
+    activeBg: string;
+    activeText: string;
+    upcomingBg: string;
+    upcomingText: string;
+    upcomingBorder: string;
+    line: string;
+    lineDone: string;
+    labelActive: string;
+    labelMuted: string;
+  };
+  /** Promo code box in the basket summary (closed: the "Add a promo code" row; open: the field). */
+  promoCode: {
+    bg: string;
+    openBg: string;
+    border: string;
+    /** Border style while closed, e.g. "dashed" (coupon-like) or "solid". Always solid while open. */
+    borderStyle: string;
+    radius: string;
+    icon: string;
+  };
+  /** Form fields at checkout (text inputs, country code, checkboxes). Error text uses the semantic danger colour. */
+  formField: {
+    bg: string;
+    text: string;
+    border: string;
+    borderHover: string;
+    borderFocus: string;
+    borderError: string;
+    radius: string;
+    label: string;
+    hint: string;
+    /** Tick colour of checkboxes. */
+    check: string;
+  };
+  /** Cards on the checkout pages (form, "Your details", each booking, payment). */
+  checkoutSection: {
+    bg: string;
+    border: string;
+    radius: string;
+    shadow: string;
+  };
+  /** Read-only order summary beside the checkout form (collapsible bar on mobile). */
+  orderSummary: {
+    bg: string;
+    border: string;
+    radius: string;
+    shadow: string;
+    /** Minor text (date, "(2 × €85)", the note under the button, hold time). Keep AA contrast on `bg`. */
+    metaColor: string;
+    metaSize: string;
+    /** Minor text in the roomier "Your booking" details on Review & pay (same colour, a little larger). */
+    detailMetaSize: string;
+    /** Soft inner panel (lead traveller). Default: a slightly darker shade of `bg`, so it shows on any card colour. */
+    panelBg: string;
+    /** Corner radius of the product photos on Review & pay. */
+    imageRadius: string;
+  };
+  /** Mobile bottom bar on checkout (total + Continue / Confirm). */
+  checkoutBar: {
+    bg: string;
+    border: string;
+    shadow: string;
+  };
+  /** Booking confirmation page: the voucher (success badge, tear line, reference stub). */
+  confirmation: {
+    iconBg: string;
+    icon: string;
+    voucherBg: string;
+    /** Tinted top half of the voucher (above the tear line). */
+    voucherTopBg: string;
+    voucherBorder: string;
+    voucherRadius: string;
+    voucherShadow: string;
+    /** Dashed tear line. */
+    tear: string;
+    /** Fill of the half-circle notches: match the page background so they read as cut-outs. */
+    notchBg: string;
+  };
+  /** Manage booking status badge (Confirmed / Partly cancelled / Cancelled / Completed). Text stays in the body colour. */
+  /** Confirm dialogs (e.g. Cancel booking): centred card on desktop, bottom sheet on mobile. */
+  dialog: {
+    bg: string;
+    radius: string;
+    shadow: string;
+    scrim: string;
+    maxWidth: string;
+    /** The destructive confirm button ("Cancel and refund …"). Keep AA contrast between bg and text. */
+    confirmBg: string;
+    confirmBgHover: string;
+    confirmText: string;
+  };
+  manageStatus: {
+    confirmedBg: string;
+    confirmedDot: string;
+    cancelledBg: string;
+    cancelledDot: string;
+    completedBg: string;
+    completedDot: string;
+  };
+  /** Inline notices (added, hold ending, item unavailable, errors). Text stays in the body colour for contrast. */
+  notice: {
+    radius: string;
+    infoBg: string;
+    infoBorder: string;
+    infoIcon: string;
+    warningBg: string;
+    warningBorder: string;
+    warningIcon: string;
+    dangerBg: string;
+    dangerBorder: string;
+    dangerIcon: string;
+    successBg: string;
+    successBorder: string;
+    successIcon: string;
+  };
 };
 
 /** The AH default ("common") theme: neutral, accessible, brand-agnostic. */
@@ -491,5 +636,125 @@ export const defaultComponentTokens: ComponentTokens = {
     radius: "var(--ah-radius-control)",
     selectedBg: "var(--ah-color-primary-soft)",
     selectedBorder: "var(--ah-color-primary)",
+  },
+  basketItem: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    radius: "var(--ah-radius-card)",
+    shadow: "var(--ah-shadow-card)",
+    highlightBg: "var(--ah-color-surface)",
+    highlightBorder: "var(--ah-color-primary)",
+    imageRadius: "max(0px, calc(var(--ah-radius-card) - 0.5rem))",
+    imageRatio: "4 / 3",
+  },
+  basketSummary: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    radius: "var(--ah-radius-card)",
+    shadow: "var(--ah-shadow-card)",
+  },
+  basketBar: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    shadow: "0 -4px 16px rgba(16, 24, 40, 0.08)",
+  },
+  journeySteps: {
+    doneBg: "var(--ah-color-primary)",
+    doneText: "var(--ah-color-on-primary)",
+    activeBg: "var(--ah-color-primary)",
+    activeText: "var(--ah-color-on-primary)",
+    upcomingBg: "var(--ah-color-surface)",
+    upcomingText: "var(--ah-color-text-muted)",
+    upcomingBorder: "var(--ah-color-border-strong)",
+    line: "var(--ah-color-border-strong)",
+    lineDone: "var(--ah-color-primary)",
+    labelActive: "var(--ah-color-heading)",
+    labelMuted: "var(--ah-color-text-muted)",
+  },
+  promoCode: {
+    bg: "color-mix(in srgb, var(--ah-color-primary) 4%, transparent)",
+    openBg: "transparent",
+    border: "var(--ah-color-border-strong)",
+    borderStyle: "dashed",
+    radius: "var(--ah-radius-control)",
+    icon: "var(--ah-color-primary)",
+  },
+  formField: {
+    bg: "var(--ah-color-surface)",
+    text: "var(--ah-color-text)",
+    border: "var(--ah-color-border-strong)",
+    borderHover: "var(--ah-color-text-muted)",
+    borderFocus: "var(--ah-color-primary)",
+    borderError: "var(--ah-color-danger)",
+    radius: "var(--ah-radius-control)",
+    label: "var(--ah-color-heading)",
+    hint: "var(--ah-color-text-muted)",
+    check: "var(--ah-color-primary)",
+  },
+  checkoutSection: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    radius: "var(--ah-radius-card)",
+    shadow: "var(--ah-shadow-card)",
+  },
+  orderSummary: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    radius: "var(--ah-radius-card)",
+    shadow: "var(--ah-shadow-card)",
+    metaColor: "var(--ah-color-text-muted)",
+    metaSize: "0.75rem",
+    detailMetaSize: "0.8125rem",
+    panelBg: "color-mix(in srgb, var(--ah-color-text) 5%, var(--ah-order-summary-bg))",
+    imageRadius: "var(--ah-radius-control)",
+  },
+  checkoutBar: {
+    bg: "var(--ah-color-surface)",
+    border: "var(--ah-color-border)",
+    shadow: "0 -4px 16px rgba(16, 24, 40, 0.08)",
+  },
+  confirmation: {
+    iconBg: "color-mix(in srgb, var(--ah-color-success) 12%, var(--ah-color-surface))",
+    icon: "var(--ah-color-success)",
+    voucherBg: "var(--ah-color-surface)",
+    voucherTopBg: "color-mix(in srgb, var(--ah-color-primary) 5%, var(--ah-color-surface))",
+    voucherBorder: "var(--ah-color-border)",
+    voucherRadius: "var(--ah-radius-card)",
+    voucherShadow: "var(--ah-shadow-card)",
+    tear: "var(--ah-color-border-strong)",
+    notchBg: "var(--ah-color-bg)",
+  },
+  dialog: {
+    bg: "var(--ah-color-surface)",
+    radius: "var(--ah-radius-card)",
+    shadow: "0 24px 48px -12px rgb(16 24 40 / 0.25)",
+    scrim: "rgb(17 24 39 / 0.55)",
+    maxWidth: "32rem",
+    confirmBg: "var(--ah-color-danger)",
+    confirmBgHover: "color-mix(in srgb, var(--ah-color-danger) 85%, black)",
+    confirmText: "#FFFFFF",
+  },
+  manageStatus: {
+    confirmedBg: "color-mix(in srgb, var(--ah-color-success) 12%, var(--ah-color-surface))",
+    confirmedDot: "var(--ah-color-success)",
+    cancelledBg: "color-mix(in srgb, var(--ah-color-text) 8%, var(--ah-color-surface))",
+    cancelledDot: "var(--ah-color-text-muted)",
+    completedBg: "color-mix(in srgb, var(--ah-color-primary) 10%, var(--ah-color-surface))",
+    completedDot: "var(--ah-color-primary)",
+  },
+  notice: {
+    radius: "var(--ah-radius-control)",
+    infoBg: "var(--ah-color-primary-soft)",
+    infoBorder: "color-mix(in srgb, var(--ah-color-primary) 30%, transparent)",
+    infoIcon: "var(--ah-color-primary)",
+    warningBg: "color-mix(in srgb, var(--ah-color-warning) 9%, var(--ah-color-surface))",
+    warningBorder: "color-mix(in srgb, var(--ah-color-warning) 40%, transparent)",
+    warningIcon: "var(--ah-color-warning)",
+    dangerBg: "color-mix(in srgb, var(--ah-color-danger) 7%, var(--ah-color-surface))",
+    dangerBorder: "color-mix(in srgb, var(--ah-color-danger) 40%, transparent)",
+    dangerIcon: "var(--ah-color-danger)",
+    successBg: "color-mix(in srgb, var(--ah-color-success) 8%, var(--ah-color-surface))",
+    successBorder: "color-mix(in srgb, var(--ah-color-success) 40%, transparent)",
+    successIcon: "var(--ah-color-success)",
   },
 };

@@ -4,7 +4,7 @@ import { createT } from "@/i18n/translate";
 import { formatPrice, priceBasisKey, priceBasisShortKey } from "@/lib/format";
 import { DURATION_BUCKETS, parseListingQuery, listingHref } from "@/lib/listing-query";
 import Link from "next/link";
-import { GlobeIcon } from "@/components/icons";
+import { GlobeIcon, XIcon } from "@/components/icons";
 import type { Product } from "@/data/types";
 import type { ResolvedTenant } from "@/tenants/types";
 import { ActiveFilters, type ActiveChip } from "./ActiveFilters";
@@ -14,7 +14,7 @@ import { ListingNavProvider } from "./ListingNavProvider";
 import { PageIntro } from "@/components/PageIntro";
 import { LoadMore } from "./LoadMore";
 import { ProductCard } from "./ProductCard";
-import { listingLayoutCss } from "./listing-layout";
+import { listingLayoutCss, listingLayoutHref } from "./listing-layout";
 import { QuickPicks } from "./QuickPicks";
 import { ResultsMap, type MapPin } from "./ResultsMap";
 import { ResultsRegion } from "./ResultsRegion";
@@ -96,6 +96,7 @@ export async function ListingView({
   const basePath = `/${tenant.slug}/products`;
   const nextHref = listingHref(basePath, { ...query, page: loadedPages + 1 }, defaultSort);
   const mapHref = listingHref(basePath, { ...query, page: 1, view: "map" }, defaultSort);
+  const gridHref = listingHref(basePath, { ...query, page: 1, view: "grid" }, defaultSort);
   const toPin = (p: Product): MapPin => ({
     id: p.id,
     lat: p.location.lat,
@@ -126,7 +127,7 @@ export async function ListingView({
         />
       </PageIntro>
 
-      <style href="ah-listing-layout" precedence="default">
+      <style href={listingLayoutHref} precedence="default">
         {listingLayoutCss}
       </style>
       <div data-ah-part="listing-layout" className="ah-container py-8 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-x-10">
@@ -136,10 +137,12 @@ export async function ListingView({
         </div>
         <aside data-ah-part="listing-filters" className="hidden lg:block" aria-label={t("filters.title")}>
           <div className="sticky top-24">
-            {/* Mini map: opens the map view. Not shown while the map view is open. */}
-            {mapOn && !isMap && pins.length > 0 && (
+            {/* Mini map: opens the map view, and while the map view is open it is the way back ("Close").
+                It is the only map toggle on wide screens with filters in the column (listing-layout.ts). */}
+            {mapOn && (isMap || pins.length > 0) && (
               <Link
-                href={mapHref}
+                href={isMap ? gridHref : mapHref}
+                aria-label={isMap ? t("map.closeMap") : undefined}
                 scroll={false}
                 data-ah-part="mini-map"
                 className="group relative mb-6 block overflow-hidden"
@@ -148,8 +151,8 @@ export async function ListingView({
                 <ResultsMap pins={pins} variant="mini" />
                 <span className="absolute inset-0 grid place-items-center">
                   <span className="ah-btn ah-btn-secondary min-h-10 px-4 text-sm shadow-card group-hover:shadow-card-hover">
-                    <GlobeIcon size={18} />
-                    {t("map.showOnMap")}
+                    {isMap ? <XIcon size={18} /> : <GlobeIcon size={18} />}
+                    {isMap ? t("map.close") : t("map.showOnMap")}
                   </span>
                 </span>
               </Link>

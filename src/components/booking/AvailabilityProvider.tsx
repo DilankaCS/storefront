@@ -6,6 +6,7 @@ import { fetchAvailability, reserveOption } from "@/app/actions/availability";
 import type { AvailabilityChip, AvailabilityDefinition } from "@/data/product-types";
 import type { AvailabilityOption, BookingQuestion, ParticipantBand, PriceBasis } from "@/data/types";
 import { addDays, eachDay, endOfMonth, isISODate, todayLocal, type ISODate } from "@/lib/dates";
+import { priceSelection } from "@/lib/pricing";
 import type { AvailabilityConfig } from "@/tenants/types";
 
 /**
@@ -42,6 +43,19 @@ export function chipWindow(chip: AvailabilityChip, today: ISODate): { from: ISOD
 }
 
 export const isBookable = (o: AvailabilityOption, participants: number) => !o.soldOut && (o.remaining === null || o.remaining >= participants);
+
+/**
+ * Prefill from the URL. `from` / `guests` come from entry links; the rest from "Edit" in the basket
+ * (`option`, people per group, answers, and the basket line id to replace). Bad values are ignored.
+ */
+export type AvailabilityPrefill = {
+  from?: string;
+  guests?: string;
+  option?: string;
+  counts?: Record<string, string>;
+  answers?: Record<string, string>;
+  edit?: string;
+};
 
 /** The product's participant groups, limits and questions, with defaults applied (resolved on the server). */
 export type ResolvedBooking = { bands: ParticipantBand[]; minTotal: number; maxTotal: number; questions: BookingQuestion[] };
@@ -119,7 +133,7 @@ export function AvailabilityProvider({
   config: AvailabilityConfig;
   product: AvailabilityProduct;
   booking: ResolvedBooking;
-  prefill: { from?: string; guests?: string };
+  prefill: AvailabilityPrefill;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -128,8 +142,17 @@ export function AvailabilityProvider({
   const [whenState, setWhenState] = useState<When>(() =>
     isISODate(prefill.from) ? { kind: "date", date: prefill.from } : { kind: "chip", id: def.defaultChip, auto: true },
   );
-  // Start with 2 in the first group (or ?guests=), every other group at its minimum.
+  // Editing a basket line: its people per group (?n_<group>=), if they fit the limits.
+  // Otherwise start with 2 in the first group (or ?guests=), every other group at its minimum.
   const [counts, setCounts] = useState<Record<string, number>>(() => {
+    const fromBasket = Object.fromEntries(
+      booking.bands.map((b) => {
+        const n = Number.parseInt(prefill.counts?.[b.id] ?? "", 10);
+        return [b.id, Number.isFinite(n) ? Math.max(b.min ?? 0, Math.min(b.max ?? Infinity, n)) : (b.min ?? 0)];
+      }),
+    );
+    const sum = Object.values(fromBasket).reduce((a, n) => a + n, 0);
+    if (prefill.counts && Object.keys(prefill.counts).length && sum >= booking.minTotal && sum <= booking.maxTotal) return fromBasket;
     const n = Number.parseInt(prefill.guests ?? "", 10);
     return Object.fromEntries(
       booking.bands.map((b, i) => {
@@ -139,10 +162,21 @@ export function AvailabilityProvider({
       }),
     );
   });
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  // Editing: the line's answers (?q_<question>=), only ones that exist on this product.
+  const [answers, setAnswers] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      booking.questions.flatMap((q) => {
+        const a = prefill.answers?.[q.id];
+        return a && q.options.some((o) => o.id === a) ? [[q.id, a]] : [];
+      }),
+    ),
+  );
   const totalPeople = booking.bands.reduce((sum, b) => sum + (counts[b.id] ?? 0), 0);
   const participants = booking.bands.reduce((sum, b) => sum + (b.takesSpot === false ? 0 : (counts[b.id] ?? 0)), 0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Editing: the line's option, when it's on the prefilled date (it is then shown and selected once loaded).
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    prefill.option && isISODate(prefill.from) && prefill.option.split("|")[1] === prefill.from ? prefill.option : null,
+  );
   const [activeDayState, setActiveDayState] = useState<ISODate | null>(null);
   const [cache, setCache] = useState<Cache>({ byDate: {}, checked: {}, open: {} });
   const [failedKey, setFailedKey] = useState<string | null>(null);
@@ -338,13 +372,9 @@ export function AvailabilityProvider({
   );
 
   const totalFor = useCallback(
-    (o: { price: { amount: number; basis: PriceBasis } }) => {
-      if (o.price.basis !== "person") return o.price.amount;
-      // Group prices are set against the product's base price; a dearer or cheaper slot scales them alike.
-      const factor = product.price.amount > 0 ? o.price.amount / product.price.amount : 1;
-      const sum = booking.bands.reduce((total, b) => total + (counts[b.id] ?? 0) * (b.price !== undefined ? b.price * factor : o.price.amount), 0);
-      return Math.round(sum * 100) / 100;
-    },
+    // Shared with the basket, so the basket line shows exactly this total.
+    (o: { price: { amount: number; basis: PriceBasis } }) =>
+      priceSelection({ option: o.price, basePrice: product.price.amount, bands: booking.bands, counts }).total,
     [booking.bands, counts, product.price.amount],
   );
 
@@ -377,6 +407,8 @@ export function AvailabilityProvider({
         const params = new URLSearchParams({ product: product.slug, option: selected.id });
         for (const b of booking.bands) if (counts[b.id]) params.set(`n_${b.id}`, String(counts[b.id]));
         for (const [q, a] of Object.entries(answers)) params.set(`q_${q}`, a);
+        // Editing a basket line: the basket replaces that line instead of adding a new one.
+        if (prefill.edit) params.set("edit", prefill.edit);
         router.push(`/${product.tenant}/basket?${params}`);
         setReserve({ status: "idle" });
         return "done" as const;
@@ -392,7 +424,7 @@ export function AvailabilityProvider({
       setReserve({ status: "error" });
     }
     return "done" as const;
-  }, [selected, missingQuestion, participants, product.tenant, product.slug, router, booking.bands, counts, answers]);
+  }, [selected, missingQuestion, participants, product.tenant, product.slug, router, booking.bands, counts, answers, prefill.edit]);
 
   const value: Ctx = {
     def,

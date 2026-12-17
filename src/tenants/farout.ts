@@ -16,7 +16,9 @@ export const farout: TenantConfig = {
     // Placeholder photo (picsum) — FarOut's site leads with big Arctic photography; swap for their real imagery
     heroImage: { src: "https://picsum.photos/id/1036/1920/900", alt: "" },
   },
-  locale: { lang: "en", locale: "en-GB", currency: "NOK" },
+  locale: { lang: "en", locale: "en-GB", country: "NO", currency: "NOK" },
+  // TODO: replace with FarOut's real contact details (sample values)
+  contact: { email: "bookings@farout.example", phone: "+47 77 00 00 00" },
   theme: {
     colors: {
       bg: "#FFFFFF",
@@ -59,6 +61,10 @@ export const farout: TenantConfig = {
       slots: { rating: true },
     },
     chip: { tokens: { bg: "var(--ah-color-surface)", border: "var(--ah-color-primary)" } },
+    // Flat, like their cards: no shadows, grey summary panel
+    basketItem: { tokens: { shadow: "none" } },
+    basketSummary: { tokens: { bg: "var(--ah-color-surface-muted)", border: "transparent", shadow: "none" } },
+    orderSummary: { tokens: { bg: "var(--ah-color-surface-muted)", border: "transparent", shadow: "none" } },
   },
   catalog: {
     categories: ["northern-lights", "wildlife", "winter", "culture", "boat"],

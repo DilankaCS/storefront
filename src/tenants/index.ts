@@ -42,7 +42,7 @@ function resolve(config: TenantConfig): ResolvedTenant {
     if (overrides) Object.assign(componentTokens, { [key]: { ...defaultComponentTokens[key], ...overrides } });
   }
 
-  const features = { basket: true, reviews: true, map: true, ...config.features };
+  const features = { basket: true, reviews: true, map: true, promoCodes: false, marketingConsent: true, selfServiceCancellation: true, ...config.features };
   const detail = config.components?.productDetail;
   const typeKeys = Object.keys(productTypes) as ProductTypeKey[];
 
@@ -55,7 +55,7 @@ function resolve(config: TenantConfig): ResolvedTenant {
     slug: config.slug,
     name: config.name,
     identity: config.identity,
-    locale: config.locale,
+    locale: { ...config.locale, country: (config.locale.country ?? config.locale.locale.split("-")[1] ?? "GB").toUpperCase() },
     theme: deepMerge(defaultTheme, config.theme),
     componentTokens,
     cardSlots: {
@@ -102,6 +102,16 @@ function resolve(config: TenantConfig): ResolvedTenant {
       legend: config.components?.availability?.slots?.legend ?? true,
       remaining: config.components?.availability?.slots?.remaining ?? true,
     },
+    basket: {
+      summary: config.components?.basket?.variants?.summary ?? "side",
+      thumbnail: config.components?.basket?.variants?.thumbnail ?? "square",
+      slots: { answers: true, priceBreakdown: true, trustNote: true, ...config.components?.basket?.slots },
+    },
+    bookingFlow: {
+      // No basket feature → no basket step.
+      steps: (config.bookingFlow?.steps ?? ["basket", "details", "review", "confirmation"]).filter((s) => s !== "basket" || features.basket),
+    },
+    contact: config.contact ?? {},
     dictionary: { ...en, ...config.content?.dictionary },
     features,
   };

@@ -42,8 +42,26 @@ async function Detail({ params, searchParams }: Pick<Props, "params" | "searchPa
   if (!product) notFound();
 
   const t = createT(tenant.dictionary, tenant.locale.locale);
-  // Prefill for the booking widget (next round). Unknown params are ignored.
-  const prefill = { from: firstString(query.from), to: firstString(query.to), guests: firstString(query.guests) };
+  // Prefill for the booking widget. Entry links: from, to, guests. "Edit" from the basket also sends the
+  // option, people per group (n_<group>), answers (q_<question>) and the line to replace (edit). Unknown params are ignored.
+  const byPrefix = (prefix: string) =>
+    Object.fromEntries(
+      Object.entries(query).flatMap(([k, v]) => {
+        const value = firstString(v);
+        return k.startsWith(prefix) && value ? [[k.slice(prefix.length), value]] : [];
+      }),
+    );
+  const prefill = {
+    from: firstString(query.from),
+    to: firstString(query.to),
+    guests: firstString(query.guests),
+    option: firstString(query.option),
+    counts: byPrefix("n_"),
+    answers: byPrefix("q_"),
+    // edit: change a basket line ("Update basket"). replace: add again after a hold ended ("Add to basket"); both replace that line.
+    edit: tenant.features.basket ? (firstString(query.edit) ?? firstString(query.replace)) : undefined,
+    addAgain: !firstString(query.edit) && !!firstString(query.replace),
+  };
 
   return <ProductDetailView product={product} tenant={tenant} t={t} related={related} categories={categories} prefill={prefill} />;
 }

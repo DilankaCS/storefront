@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckIcon, ChevronLeftIcon, ClockIcon, MapPinIcon, StarIcon, XIcon } from "@/components/icons";
 import { ProductCard } from "@/components/listing/ProductCard";
-import { productTypes, type ProductTypeDefinition } from "@/data/product-types";
+import { DEFAULT_BAND_ID, productTypes, type ProductTypeDefinition } from "@/data/product-types";
 import type { CancellationPolicy, Category, ContentBlockKey, KeyFactKey, Product, ProductDetail } from "@/data/types";
 import type { DictKey } from "@/i18n/en";
 import type { T } from "@/i18n/translate";
@@ -47,7 +47,7 @@ function resolveBooking(product: ProductDetail, typeDef: ProductTypeDefinition, 
   const fallback = typeDef.availability?.participants ?? { min: 1, max: 10, label: "availability.participants" as const };
   const setup = product.booking;
   return {
-    bands: setup?.bands?.length ? setup.bands : [{ id: "participant", label: t(fallback.label), min: fallback.min }],
+    bands: setup?.bands?.length ? setup.bands : [{ id: DEFAULT_BAND_ID, label: t(fallback.label), min: fallback.min }],
     minTotal: setup?.minTotal ?? fallback.min,
     maxTotal: setup?.maxTotal ?? fallback.max,
     questions: setup?.questions ?? [],
@@ -488,7 +488,7 @@ export function ProductDetailView({
             product: { tenant: tenant.slug, slug: product.slug, price: { amount: product.price.amount, currency: product.price.currency, basis: product.price.basis } },
             availability: typeDef.availability,
             availabilityConfig: tenant.availability,
-            ctaLabel: t(tenant.features.basket ? "detail.cta.addToBasket" : "detail.cta.bookNow"),
+            ctaLabel: t(!tenant.features.basket ? "detail.cta.bookNow" : prefill.edit && !prefill.addAgain ? "detail.cta.updateBasket" : "detail.cta.addToBasket"),
             booking: resolveBooking(product, typeDef, t),
             price: {
               isFrom: product.price.isFromPrice,

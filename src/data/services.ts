@@ -1,6 +1,8 @@
 import { mockAvailabilityService } from "./mock/availability";
+import { mockBasketService } from "./mock/basket";
+import { mockBookingService } from "./mock/bookings";
 import { mockProductService } from "./mock/mock-product-service";
-import type { AvailabilityService, ProductService } from "./types";
+import type { AvailabilityService, BasketService, BookingService, ProductService } from "./types";
 
 /**
  * SEAM 3 — data services (see docs/HANDOFF.md).
@@ -20,5 +22,17 @@ function createAvailabilityService(): AvailabilityService {
   return mockAvailabilityService;
 }
 
+function createBasketService(): BasketService {
+  if (process.env.DATA_SOURCE === "api") throw notImplemented("basket");
+  return mockBasketService;
+}
+
+function createBookingService(): BookingService {
+  if (process.env.DATA_SOURCE === "api") throw notImplemented("bookings");
+  return mockBookingService;
+}
+
 export const productService: ProductService = createProductService();
 export const availabilityService: AvailabilityService = createAvailabilityService();
+export const basketService: BasketService = createBasketService();
+export const bookingService: BookingService = createBookingService();

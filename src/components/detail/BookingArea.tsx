@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { AvailabilityProvider, useAvailability, type AvailabilityProduct, type ResolvedBooking } from "@/components/booking/AvailabilityProvider";
+import { AvailabilityProvider, useAvailability, type AvailabilityPrefill, type AvailabilityProduct, type ResolvedBooking } from "@/components/booking/AvailabilityProvider";
 import { AvailabilityResults } from "@/components/booking/AvailabilityResults";
 import { BookingFooter } from "@/components/booking/BookingFooter";
 import { BookingQuestions } from "@/components/booking/BookingQuestions";
@@ -12,8 +12,8 @@ import type { AvailabilityDefinition } from "@/data/product-types";
 import { useT } from "@/i18n/client";
 import type { AvailabilityConfig, BookingPlacement } from "@/tenants/types";
 
-/** ?from=&guests= from the URL (INFORMATION_ARCHITECTURE §5). Unknown or bad values are ignored. */
-export type BookingPrefill = { from?: string; to?: string; guests?: string };
+/** ?from=&guests= from the URL (INFORMATION_ARCHITECTURE §5), plus the basket line being edited. Unknown or bad values are ignored. */
+export type BookingPrefill = AvailabilityPrefill & { to?: string; /** Adding again after a hold ended: normal "Add to basket" label. */ addAgain?: boolean };
 
 export type BookingSummary = {
   product: AvailabilityProduct;
@@ -105,7 +105,7 @@ function Widget({ mode, months, scrollClass, footerClass, ctaLabel }: { mode: Pa
       <ParticipantsField />
       <BookingQuestions ref={questions} />
       {footerClass !== undefined && (
-        <div className={footerClass}>
+        <div data-ah-part="pinned-footer" className={footerClass}>
           <BookingFooter
             ctaLabel={ctaLabel}
             onNeedsSelection={() => {
@@ -135,15 +135,38 @@ function BookingCard({ summary, placement }: { summary: BookingSummary; placemen
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Keep the total + CTA on screen wherever the card sits: its height is capped to the space between its
-  // current top edge and the bottom of the window (at the top of the page it sits lower than when stuck).
+  // top edge and the bottom of the window (at the top of the page it sits lower than when stuck).
+  // At the end of the page the column runs out and the card starts scrolling away; the summary card and the
+  // section links then move up by the same amount (--ah-detail-release), so the whole sticky stack leaves
+  // together and the card is never covered or squeezed.
   useEffect(() => {
     const el = cardRef.current;
     if (!sticky || !el) return;
     let frame = 0;
+    const aside = el.parentElement!;
+    const root = aside.closest<HTMLElement>('[data-ah="product-detail"]');
     const fit = () => {
       frame = 0;
-      const top = Math.max(0, el.getBoundingClientRect().top);
-      el.style.maxHeight = `${Math.max(320, window.innerHeight - top - 16)}px`;
+      const stuckTop = parseFloat(getComputedStyle(aside).top) || 0;
+      const rectTop = aside.getBoundingClientRect().top;
+      // How far the end of the column has pushed the card above its sticky place (0 while it's stuck).
+      const release = aside.offsetParent ? Math.max(0, stuckTop - rectTop) : 0;
+      root?.style.setProperty("--ah-detail-release", `${-release}px`);
+      // Size from its sticky place, so the card keeps its height while it scrolls away.
+      const top = Math.max(stuckTop, rectTop);
+      const maxHeight = `${Math.max(320, window.innerHeight - top - 16)}px`;
+      if (el.style.maxHeight !== maxHeight) {
+        el.style.maxHeight = maxHeight;
+        schedule(); // the new height moves where the column end pushes the card: measure again next frame
+      }
+      // Focus never lands under the pinned total + CTA (WCAG 2.4.11): scrolling into view stops above it.
+      const footer = el.querySelector<HTMLElement>('[data-ah-part="pinned-footer"]');
+      el.style.scrollPaddingBottom = footer ? `${footer.offsetHeight + 8}px` : "";
+      hint();
+    };
+    // "More below": a fade above the pinned footer while the card has content scrolled out of sight.
+    const hint = () => {
+      el.dataset.more = String(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(fit);
@@ -151,10 +174,17 @@ function BookingCard({ summary, placement }: { summary: BookingSummary; placemen
     fit();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    el.addEventListener("scroll", hint, { passive: true });
+    // The card's content changes size (a date picked, times loaded): re-measure without waiting for a scroll.
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
     return () => {
       cancelAnimationFrame(frame);
+      ro.disconnect();
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      el.removeEventListener("scroll", hint);
     };
   }, [sticky]);
 
@@ -163,8 +193,9 @@ function BookingCard({ summary, placement }: { summary: BookingSummary; placemen
       data-ah="booking-card"
       data-ah-variant={placement}
       aria-labelledby={headingId}
-      className={`hidden lg:z-[25] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:self-start ${sticky ? "lg:sticky lg:top-[var(--ah-detail-sticky-top)]" : ""}`}
+      className={`hidden lg:z-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:self-start ${sticky ? "lg:sticky lg:top-[var(--ah-detail-sticky-top)]" : ""}`}
     >
+      {/* Below the sticky summary band (z-20): at the end of the page the card scrolls up under it, never over it. */}
       {/* The whole card scrolls inside itself when the screen is short; the total + Continue stay pinned
           to its bottom edge. The date panel is a top-layer dialog, so this scroll box never clips it. */}
       <div

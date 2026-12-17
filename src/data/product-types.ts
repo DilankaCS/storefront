@@ -88,3 +88,6 @@ export const productTypes: Record<ProductTypeKey, ProductTypeDefinition> = {
     },
   },
 };
+
+/** Id of the single participant group used by products that don't define their own groups. */
+export const DEFAULT_BAND_ID = "participant";

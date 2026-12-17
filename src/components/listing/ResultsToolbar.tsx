@@ -46,9 +46,9 @@ export function ResultsToolbar({
         {/* Filter dropdowns (only shown when the tenant puts filters above the results) share the row with sort */}
         <FilterBar groups={groups} />
         {map && (
-          // One button that names the other view. It sits with the filter dropdowns (filters on top). With filters
-          // in the column, "Map view" is hidden on wide screens (the column has the mini map) and "Grid view" moves
-          // next to Sort (listing-layout.ts). "Grid view" always shows: it is the way back.
+          // One button that names the other view. It sits with the filter dropdowns (filters on top) and is the
+          // toggle on mobile. With filters in the column on wide screens it is hidden: the mini map in the column
+          // opens the map and, while it is open, closes it (listing-layout.ts, ListingView).
           <button
             type="button"
             data-ah-part="view-toggle"

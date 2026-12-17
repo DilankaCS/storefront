@@ -11,6 +11,7 @@ export const demoAlt: TenantConfig = {
   name: "Wildtrail Adventures",
   identity: { logoText: "Wildtrail" },
   locale: { lang: "en", locale: "en-IE", currency: "EUR" },
+  contact: { email: "hello@wildtrail.example" },
   theme: {
     colors: {
       bg: "#FFF8F3",
@@ -44,6 +45,9 @@ export const demoAlt: TenantConfig = {
       tokens: { border: "transparent", imageRatio: "1 / 1" },
       slots: { rating: false, description: false },
     },
+    basketItem: { tokens: { border: "transparent" } },
+    basketSummary: { tokens: { border: "transparent", bg: "var(--ah-color-surface-muted)" } },
+    orderSummary: { tokens: { border: "transparent", bg: "var(--ah-color-surface-muted)" } },
   },
   catalog: {
     categories: ["hiking", "water", "climbing", "cycling"],
@@ -65,7 +69,9 @@ export const demoAlt: TenantConfig = {
       "detail.notFound.title": "We couldn’t find this adventure",
       "detail.notFound.cta": "Browse adventures",
       "detail.error.title": "We couldn’t load this adventure",
+      "basket.empty.cta": "Browse adventures",
+      "basket.addMore": "Add another adventure",
     },
   },
-  features: { reviews: false },
+  features: { reviews: false, promoCodes: true },
 };

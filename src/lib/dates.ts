@@ -82,3 +82,16 @@ export function weekdayNames(locale: string, firstDay: number): { short: string;
 export const formatWeekdayShort = (d: ISODate, locale: string) => fmt(locale, { weekday: "short" }).format(toUTC(d));
 /** "Dec" */
 export const formatMonthShort = (d: ISODate, locale: string) => fmt(locale, { month: "short" }).format(toUTC(d));
+/** "Mon 12 Mar 2027" */
+export const formatDayYear = (d: ISODate, locale: string) => fmt(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(toUTC(d));
+
+/** "14:32": a moment (ISO timestamp) in the visitor's own time zone. Used for hold times. */
+export const formatClock = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+/** "Fri 12 Dec, 10:00": a product-local date + "HH:mm", minus some hours (cancellation deadlines). */
+export function formatDeadline(d: ISODate, time: string, hoursBefore: number, locale: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const date = toUTC(d);
+  date.setUTCHours(h - hoursBefore, m);
+  return fmt(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
+}

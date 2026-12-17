@@ -33,7 +33,7 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
       className="sticky top-16 z-20 -mx-4 px-4 md:-mx-6 md:px-6 lg:top-[calc(4rem+var(--ah-detail-bar-h,0rem))]"
       // The background reaches into the page gutter so content on the column edge (timeline dots) never shows
       // beside it; the divider line stays on the inner row, aligned with the content.
-      style={{ background: "var(--ah-section-nav-bg)" }}
+      style={{ background: "var(--ah-section-nav-bg)", translate: "0 var(--ah-detail-release, 0px)" }}
     >
       <ul className="flex gap-6 overflow-x-auto border-b [scrollbar-width:none]" style={{ borderColor: "var(--ah-section-nav-border)" }}>
         {items.map((item) => {

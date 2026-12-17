@@ -141,3 +141,14 @@ export const mockAvailabilityService: AvailabilityService = {
     return { ok: false, reason: "justBooked", alternatives: window.filter((o) => o.id !== optionId && fits(o)).slice(0, 4) };
   },
 };
+
+/** One option by id, as the availability mock would return it (used by the mock basket). */
+export function findMockOption(tenant: string, slug: string, optionId: string): AvailabilityOption | null {
+  const product = findProduct(tenant, slug);
+  const date = optionId.split("|")[1];
+  if (!product || !date) return null;
+  return optionsFor(product, date, date).find((o) => o.id === optionId) ?? null;
+}
+
+/** Stable small number from a string, for staged mock behaviour. */
+export const mockHash = hash;

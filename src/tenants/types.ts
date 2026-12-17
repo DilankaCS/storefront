@@ -72,6 +72,27 @@ export type AvailabilityConfig = {
   remaining: boolean;
 };
 
+/** Basket page (docs/ux/basket.md). Price, cancellation terms, hold time and the total can never be hidden (guardrail). */
+export type BasketSummaryPlacement = "side" | "below";
+export type BasketThumbnail = "square" | "wide" | "none";
+export type BasketSlots = {
+  /** Booking answers on each line ("Pick-up: Hotel"). */
+  answers: boolean;
+  /** "Price details": people × price per group. */
+  priceBreakdown: boolean;
+  /** "You won’t be charged yet" under the checkout button. */
+  trustNote: boolean;
+};
+export type BasketConfig = {
+  /** Summary card beside the items (wide screens) or under them. Mobile always shows it under the items. */
+  summary: BasketSummaryPlacement;
+  thumbnail: BasketThumbnail;
+  slots: BasketSlots;
+};
+
+/** Steps of the booking journey, in order (docs/ux/booking-steps.md). Labels: dictionary keys `steps.<id>`. */
+export type BookingStepId = "basket" | "details" | "participants" | "review" | "confirmation";
+
 /**
  * Everything a tenant can configure. Only `slug`, `name`, `identity` and `locale` are required;
  * everything else falls back to AdventureHub defaults.
@@ -88,7 +109,11 @@ export type TenantConfig = {
     /** Brand photo for page intros (used when pageIntro layout is "media"). */
     heroImage?: { src: string; alt: string };
   };
-  locale: { lang: string; locale: string; currency: string };
+  /**
+   * `country`: ISO 3166 code for the default phone country code at checkout (e.g. "NO").
+   * Missing → taken from the region in `locale` ("en-GB" → "GB").
+   */
+  locale: { lang: string; locale: string; currency: string; country?: string };
   theme?: DeepPartial<Theme>;
   components?: {
     [K in keyof ComponentTokens]?: { tokens?: Partial<ComponentTokens[K]> };
@@ -104,7 +129,10 @@ export type TenantConfig = {
       relatedCount?: number;
     };
     availability?: { monthsDesktop?: 1 | 2; slots?: { legend?: boolean; remaining?: boolean } };
+    basket?: { variants?: { summary?: BasketSummaryPlacement; thumbnail?: BasketThumbnail }; slots?: Partial<BasketSlots> };
   };
+  /** Booking journey shown as progress on the basket and checkout. Leave a step out to skip it. */
+  bookingFlow?: { steps?: BookingStepId[] };
   navigation?: {
     header?: NavItem[];
     footer?: NavItem[];
@@ -124,7 +152,15 @@ export type TenantConfig = {
     reviews?: boolean;
     /** Maps: the detail page location map, and the listing mini map and map view. */
     map?: boolean;
+    /** Promo code field in the basket (one code per basket). Default off. */
+    promoCodes?: boolean;
+    /** Optional, unticked marketing sign-up at checkout (consent is stored by AdventureHub). Default on. */
+    marketingConsent?: boolean;
+    /** Travellers can cancel online in Manage booking (within each item's policy). Off: they're told to contact the tenant. Default on. */
+    selfServiceCancellation?: boolean;
   };
+  /** How travellers reach the tenant (Manage booking, help texts). Both optional. */
+  contact?: { email?: string; phone?: string };
 };
 
 /** A tenant config with every default applied — what components receive. */
@@ -132,7 +168,7 @@ export type ResolvedTenant = {
   slug: string;
   name: string;
   identity: TenantConfig["identity"];
-  locale: TenantConfig["locale"];
+  locale: TenantConfig["locale"] & { country: string };
   theme: Theme;
   componentTokens: ComponentTokens;
   cardSlots: ProductCardSlots;
@@ -144,5 +180,8 @@ export type ResolvedTenant = {
   dictionary: Dictionary;
   productDetail: ProductDetailConfig;
   availability: AvailabilityConfig;
-  features: { basket: boolean; reviews: boolean; map: boolean };
+  basket: BasketConfig;
+  bookingFlow: { steps: BookingStepId[] };
+  features: { basket: boolean; reviews: boolean; map: boolean; promoCodes: boolean; marketingConsent: boolean; selfServiceCancellation: boolean };
+  contact: { email?: string; phone?: string };
 };

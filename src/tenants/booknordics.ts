@@ -12,10 +12,12 @@ export const booknordics: TenantConfig = {
     // Placeholder photo (picsum) until real brand imagery is supplied
     heroImage: { src: "https://picsum.photos/id/1018/1920/900", alt: "" },
   },
-  locale: { lang: "en", locale: "en-GB", currency: "EUR" },
+  locale: { lang: "en", locale: "en-GB", country: "NO", currency: "EUR" },
+  contact: { email: "help@booknordics.example", phone: "+47 21 00 00 00" },
   catalog: {
     categories: ["nature", "adventure", "city", "food", "culture"],
   },
+  features: { promoCodes: true },
   content: {
     dictionary: {
       "listing.title": "Things to do in the Nordics",

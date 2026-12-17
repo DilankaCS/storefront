@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeftIcon, BasketIcon, TicketIcon } from "@/components/icons";
+import { BasketLink } from "@/components/basket/BasketLink";
+import { ArrowLeftIcon, TicketIcon } from "@/components/icons";
 import { createT } from "@/i18n/translate";
 import { tenantHref } from "@/lib/tenant-href";
 import type { ResolvedTenant } from "@/tenants/types";
@@ -19,7 +20,6 @@ export function Header({ tenant }: { tenant: ResolvedTenant }) {
     href: tenantHref(tenant.slug, item.href),
   }));
   const manageHref = tenantHref(tenant.slug, "/manage");
-  const basketCount = 0; // TODO: wire to basket state when the basket is built
 
   return (
     <>
@@ -65,20 +65,7 @@ export function Header({ tenant }: { tenant: ResolvedTenant }) {
               <TicketIcon size={20} />
               {t("nav.manageBooking")}
             </Link>
-            {tenant.features.basket && (
-              <Link
-                href={tenantHref(tenant.slug, "/basket")}
-                className="ah-icon-btn relative"
-                aria-label={t.plural("nav.basket", basketCount)}
-              >
-                <BasketIcon size={22} />
-                {basketCount > 0 && (
-                  <span className="absolute right-1 top-1 grid min-w-5 place-items-center rounded-badge bg-primary px-1 text-xs font-semibold text-on-primary">
-                    {basketCount}
-                  </span>
-                )}
-              </Link>
-            )}
+            {tenant.features.basket && <BasketLink tenant={tenant.slug} href={tenantHref(tenant.slug, "/basket")} />}
           </div>
         </div>
       </header>

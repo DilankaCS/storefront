@@ -26,7 +26,8 @@ A **Demo tenant** switcher sits bottom-left, and a **Customise** button bottom-r
 | Variable | Effect |
 |---|---|
 | `MOCK_LATENCY_MS=1500` | Slower mock API, to see loading states |
-| `MOCK_FAIL=search` | Search throws, to see the error state |
+| `MOCK_FAIL=search` | Search throws, to see the error state (also `detail`, `availability`, `basket`) |
+| `MOCK_HOLD_MINUTES=1` | Basket holds last 1 minute instead of 30, to see the hold warning and the re-check |
 | `NEXT_PUBLIC_DEMO_TOOLS=false` | Hides the demo tools (tenant switcher, theme studio, sample pages) |
 
 ## Listing URLs (public contract)
@@ -34,6 +35,10 @@ A **Demo tenant** switcher sits bottom-left, and a **Customise** button bottom-r
 `/[tenant]/products?q=kayak&category=wildlife,boat&duration=upTo2h,2to4h&sort=price-asc&page=2` (`page` = how many batches of results are loaded; the listing uses infinite scroll)
 
 Unknown or invalid params are ignored. Defaults are left out of the URL.
+
+## Basket
+
+`/[tenant]/basket` (spec: `docs/ux/basket.md`). The booking widget sends the selection as `?product=&option=&n_<group>=&q_<question>=` (plus `&edit=<line>` when editing); the basket adds it and cleans the URL. Sample promo codes (tenants with `features.promoCodes`): BookNordics `NORDIC10`, `WELCOME5`; Wildtrail `TRAIL10`, `SUMMIT20`.
 
 ## Add a tenant
 
@@ -49,7 +54,7 @@ No component changes should be needed. If one is, add a generic config field ins
 |---|---|---|
 | 1 | Tenant config source | `src/tenants/index.ts` → `getTenantConfig()` |
 | 2 | Tenant resolution | `src/app/[tenant]/layout.tsx` (path today; domain later) |
-| 3 | Data services | `src/data/services.ts`: `productService` and `availabilityService` (mock today; AH API adapter later). The booking widget reaches them through server actions in `src/app/actions/` |
+| 3 | Data services | `src/data/services.ts`: `productService`, `availabilityService` and `basketService` (pricing, holds, promo codes) (mock today; AH API adapter later). The booking widget and the basket reach them through server actions in `src/app/actions/`. The list of basket lines is kept in the browser by `src/components/basket/basket-store.ts` |
 | 4 | Theme injection | `src/components/TenantTheme.tsx` |
 | 5 | Booking & payment | not built yet |
 

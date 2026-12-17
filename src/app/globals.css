@@ -128,7 +128,8 @@
       color 150ms ease,
       border-color 150ms ease;
   }
-  .ah-btn:disabled {
+  .ah-btn:disabled,
+  .ah-btn[aria-disabled="true"] {
     cursor: not-allowed;
     opacity: 0.55;
   }
@@ -259,6 +260,64 @@
     background: transparent;
   }
 
+  /* Confirm dialog: native <dialog>; bottom sheet on mobile, centred card from 640px. Look: --ah-dialog-* tokens. */
+  .ah-dialog {
+    margin: auto 0 0;
+    padding: 0;
+    border: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--ah-dialog-bg);
+    color: var(--ah-color-text);
+    border-radius: var(--ah-dialog-radius) var(--ah-dialog-radius) 0 0;
+    box-shadow: var(--ah-dialog-shadow);
+  }
+  @media (min-width: 40rem) {
+    .ah-dialog {
+      margin: auto;
+      width: calc(100% - 2rem);
+      max-width: var(--ah-dialog-max-width);
+      max-height: calc(100dvh - 4rem);
+      border-radius: var(--ah-dialog-radius);
+    }
+  }
+  .ah-dialog::backdrop {
+    background: var(--ah-dialog-scrim);
+  }
+  .ah-btn-danger {
+    background: var(--ah-dialog-confirm-bg);
+    color: var(--ah-dialog-confirm-text);
+    border-color: var(--ah-dialog-confirm-bg);
+  }
+  .ah-btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--ah-dialog-confirm-bg-hover);
+    border-color: var(--ah-dialog-confirm-bg-hover);
+  }
+
+  /* Booking card: a fade above the pinned total + CTA while more of the card is scrolled out of sight
+     (its scrollbar is hidden, so this is the cue that more fields, e.g. Children / Infants, sit below). */
+  [data-ah="booking-card"] [data-more="true"] > [data-ah-part="pinned-footer"]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: 2.5rem;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--ah-booking-card-bg));
+  }
+
+  /* Short desktop windows: the summary card doesn't stick (header + summary + links would take half the
+     screen); the section links and booking card stick right under the header instead. */
+  @media (min-width: 64rem) and (max-height: 47.49rem) {
+    [data-ah-part="summary-sticky"] {
+      position: static !important;
+      translate: none !important;
+    }
+  }
+
   /* Lightbox: full-screen native <dialog>. Look: --ah-gallery-lightbox-* tokens. */
   .ah-lightbox {
     position: fixed;
@@ -344,6 +403,132 @@
     padding-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
   [data-ah-tenant]:has([data-ah="booking-bar"]) [data-ah-demo-float] {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Header basket count: a small pop when it changes (disabled by prefers-reduced-motion above). */
+@keyframes ah-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+/*
+ * Basket, below 1024px: the total + checkout bar is fixed to the bottom. Reserve room for it so it never
+ * covers the footer or focused content, and lift the floating demo tools above it.
+ */
+@media (max-width: 1023.98px) {
+  [data-ah-tenant]:has([data-ah="basket-bar"]) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  [data-ah-tenant]:has([data-ah="basket-bar"]) [data-ah-demo-float] {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * Checkout form fields (docs/ux/checkout.md §5). Styled only by --ah-form-field-* tokens.
+ * Error state: aria-invalid="true". The focus ring stays the global guardrail outline.
+ */
+@layer components {
+  .ah-field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 0.875rem;
+    border: 1px solid var(--ah-form-field-border);
+    border-radius: var(--ah-form-field-radius);
+    background: var(--ah-form-field-bg);
+    color: var(--ah-form-field-text);
+    transition: border-color 150ms ease;
+  }
+  .ah-field:hover {
+    border-color: var(--ah-form-field-border-hover);
+  }
+  .ah-field:focus {
+    border-color: var(--ah-form-field-border-focus);
+  }
+  .ah-field[aria-invalid="true"],
+  .ah-field:has([aria-invalid="true"]) {
+    border-color: var(--ah-form-field-border-error);
+    box-shadow: inset 0 0 0 1px var(--ah-form-field-border-error);
+  }
+  /*
+   * Phone: one field made of two parts (country code | number), with one border and one focus ring.
+   * The country code is a native <select> laid invisibly over a short "+47" label, so the closed part stays
+   * narrow but the list shows full country names.
+   */
+  .ah-field-group {
+    display: flex;
+    align-items: stretch;
+    padding: 0;
+    overflow: hidden;
+  }
+  .ah-field-group:has(:focus-visible) {
+    outline: 3px solid var(--ah-color-focus);
+    outline-offset: 2px;
+    border-color: var(--ah-form-field-border-focus);
+  }
+  .ah-field-group :focus-visible {
+    outline: none;
+  }
+  .ah-field-group input {
+    min-width: 0;
+    flex: 1;
+    padding: 0 0.875rem;
+    background: transparent;
+    color: inherit;
+  }
+  .ah-field-overlay {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.625rem 0 0.875rem;
+    border-right: 1px solid var(--ah-form-field-border);
+    background: color-mix(in srgb, var(--ah-form-field-border) 12%, var(--ah-form-field-bg));
+  }
+  .ah-field-overlay select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  /* Minor text in the order summary (date, "(2 × €85)", the note under the button, hold time).
+     Styled only by the --ah-order-summary-meta-* tokens, so tenants change it in config. */
+  .ah-summary-meta {
+    font-size: var(--ah-order-summary-meta-size);
+    line-height: 1.35;
+    color: var(--ah-order-summary-meta-color);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The same minor text, a little larger, in the roomy "Your booking" details on Review & pay
+     (--ah-order-summary-detail-meta-size). */
+  .ah-summary-detail {
+    font-size: var(--ah-order-summary-detail-meta-size);
+    line-height: 1.4;
+    color: var(--ah-order-summary-meta-color);
+    font-variant-numeric: tabular-nums;
+  }
+  .ah-check {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    accent-color: var(--ah-form-field-check);
+    cursor: pointer;
+  }
+}
+
+/* Checkout, below 1024px: room for the fixed total + CTA bar, as on the basket. */
+@media (max-width: 1023.98px) {
+  [data-ah-tenant]:has([data-ah="checkout-bar"]) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  [data-ah-tenant]:has([data-ah="checkout-bar"]) [data-ah-demo-float] {
     bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }

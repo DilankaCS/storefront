@@ -195,3 +195,91 @@ export interface AvailabilityService {
   /** Checks the option is still free when the traveller continues (the real API would place a hold). */
   reserve(request: ReserveRequest): Promise<ReserveResult>;
 }
+
+/* ---------------------------------------------------------------- Basket (docs/ux/basket.md) */
+
+/** What the booking widget sends: the option picked, people per participant group, and question answers. */
+export type BasketLineRequest = {
+  slug: string;
+  optionId: string;
+  /** People per participant group id. */
+  counts: Record<string, number>;
+  /** Answer id per question id. */
+  answers: Record<string, string>;
+};
+
+/** "unavailable" and "datePassed" can only happen after a hold ends and the line is checked again. */
+export type BasketLineStatus = "held" | "unavailable" | "datePassed";
+
+/**
+ * One line in the basket: a priced snapshot of the traveller's selection, held until `holdUntil`.
+ * Everything the basket shows is in the line, so it renders without fetching the product again.
+ */
+export type BasketLine = {
+  id: string;
+  request: BasketLineRequest;
+  product: { slug: string; type: ProductTypeKey; title: string; image: { src: string; alt: string }; location: string };
+  /** Day + start time or rate (slots), or first and last day (departures). Local to the product. */
+  when: { date: string; start?: string; label?: string; end?: string; nights?: number };
+  /** Groups with at least one person. `unitPrice` is the per-person price for per-person products, else null. */
+  people: { bandId: string; label: string; count: number; unitPrice: number | null }[];
+  answers: { questionId: string; question: string; answer: string }[];
+  /** `total` covers everyone on the line. `unit` is the option's own price (per person, group or booking). */
+  price: { total: number; unit: number; currency: string; basis: PriceBasis };
+  /** Set when the price changed after a hold ended (shown struck through). */
+  previousTotal?: number;
+  cancellation: CancellationPolicy;
+  /** ISO timestamp. While it's in the future, price and place are guaranteed. */
+  holdUntil: string;
+  status: BasketLineStatus;
+};
+
+export type AddLineResult = { ok: true; line: BasketLine } | { ok: false; reason: "invalid" | "unavailable" };
+
+/** A promo code applies to the whole basket. Only one at a time. */
+export type AppliedPromo = { code: string; percentOff: number };
+export type PromoResult = { ok: true; promo: AppliedPromo } | { ok: false };
+
+/**
+ * Pricing, holds and promo checks (owned by AdventureHub). The list of lines itself is kept in the browser
+ * for now (components/basket/basket-store.ts); a real API may keep it server-side instead.
+ */
+export interface BasketService {
+  /** Prices the selection and holds the place (AH: "add to basket"). Same-shape line for edits. */
+  addLine(tenant: string, request: BasketLineRequest): Promise<AddLineResult>;
+  /** After a hold ended: check again. Still free → held again; otherwise unavailable / date passed. */
+  recheckLine(tenant: string, line: BasketLine): Promise<BasketLine>;
+  /** "Keep holding": a new hold from now. An already-ended hold is re-checked instead. */
+  extendHold(tenant: string, line: BasketLine): Promise<BasketLine>;
+  checkPromo(tenant: string, code: string): Promise<PromoResult>;
+}
+
+/* ---------------------------------------------------------------- Manage booking (docs/ux/manage-booking.md) */
+
+export type BookingCustomer = { firstName: string; lastName: string; email: string; country: string; phone: string };
+
+/** A cancelled booking: when, how much was refunded, and the cancellation reference. */
+export type BookingCancellation = { cancelledAt: string; refund: number; ref: string };
+
+/**
+ * A booking as Manage booking sees it: what was booked (the same line shape as the basket) and, if it was
+ * cancelled, the cancellation. Cancelling is all or nothing (kept simple for now). Status is derived in the UI.
+ */
+export type ManagedBooking = {
+  ref: string;
+  /** ISO timestamp. */
+  createdAt: string;
+  lines: BasketLine[];
+  promo: AppliedPromo | null;
+  totals: { count: number; subtotal: number; discount: number; total: number };
+  customer: BookingCustomer;
+  cancellation: BookingCancellation | null;
+};
+
+/** Finding and (next round) cancelling bookings. Owned by AdventureHub (seam 5, docs/HANDOFF.md). */
+export interface BookingService {
+  /** The traveller's bookings, newest first is the UI's job. (Who the traveller is = auth, out of scope: KNOWN_GAPS.) */
+  list(tenant: string): Promise<ManagedBooking[]>;
+  /** One booking by reference; null when unknown. */
+  get(tenant: string, ref: string): Promise<ManagedBooking | null>;
+}
